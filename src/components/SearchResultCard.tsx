@@ -1,6 +1,7 @@
 'use client'
 
-import { ExternalLink, Scale, FileText, Building2, MapPin } from 'lucide-react'
+import { useState } from 'react'
+import { ExternalLink, Scale, FileText, Building2, MapPin, ChevronDown } from 'lucide-react'
 import type { SearchResult } from '@/lib/supabase/types'
 
 const TYPE_CONFIG = {
@@ -15,14 +16,19 @@ interface SearchResultCardProps {
 }
 
 export default function SearchResultCard({ result }: SearchResultCardProps) {
+  const [open, setOpen] = useState(false)
   const config = TYPE_CONFIG[result.type]
   const Icon = config.icon
+  const hasSnippet = !!result.snippet
 
   return (
-    <div className="border border-gray-200 rounded-lg p-4 hover:border-blue-300 hover:shadow-sm transition-all bg-white">
-      <div className="flex items-start justify-between gap-3">
+    <div className="border border-gray-200 rounded-lg bg-white hover:border-blue-300 transition-colors">
+      {/* 항상 표시: 클릭 가능 영역 */}
+      <div
+        className={`flex items-start justify-between gap-3 px-4 py-3 ${hasSnippet ? 'cursor-pointer select-none' : ''}`}
+        onClick={() => hasSnippet && setOpen((v) => !v)}
+      >
         <div className="flex-1 min-w-0">
-          {/* 뱃지 + 참조번호 */}
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${config.color}`}>
               <Icon className="w-3 h-3" />
@@ -35,31 +41,38 @@ export default function SearchResultCard({ result }: SearchResultCardProps) {
               <span className="text-xs text-gray-400">{result.date}</span>
             )}
           </div>
-
-          {/* 제목 */}
-          <h3 className="text-sm font-semibold text-gray-900 leading-snug mb-1 line-clamp-2">
+          <h3 className="text-sm font-semibold text-gray-900 leading-snug">
             {result.title}
           </h3>
-
-          {/* 스니펫 */}
-          {result.snippet && (
-            <p className="text-xs text-gray-600 leading-relaxed line-clamp-3">
-              {result.snippet}
-            </p>
-          )}
         </div>
 
-        {/* 외부 링크 */}
-        <a
-          href={result.source_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="shrink-0 text-gray-400 hover:text-blue-600 transition-colors mt-0.5"
-          title="View source"
-        >
-          <ExternalLink className="w-4 h-4" />
-        </a>
+        <div className="flex items-center gap-1 shrink-0 mt-0.5">
+          {hasSnippet && (
+            <ChevronDown
+              className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+            />
+          )}
+          {result.source_url && (
+            <a
+              href={result.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="text-gray-400 hover:text-blue-600 transition-colors p-0.5"
+              title="View source"
+            >
+              <ExternalLink className="w-4 h-4" />
+            </a>
+          )}
+        </div>
       </div>
+
+      {/* 아코디언: snippet */}
+      {open && result.snippet && (
+        <div className="px-4 pb-3 border-t border-gray-100">
+          <p className="text-xs text-gray-600 leading-relaxed pt-2.5">{result.snippet}</p>
+        </div>
+      )}
     </div>
   )
 }

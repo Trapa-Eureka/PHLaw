@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { Search } from 'lucide-react'
 import type { LawCategory } from '@/lib/supabase/types'
 
@@ -18,11 +18,16 @@ const CATEGORIES: { value: LawCategory | ''; label: string }[] = [
 interface SearchBarProps {
   onSearch: (query: string, category: LawCategory | '') => void
   loading?: boolean
+  initialQuery?: string
 }
 
-export default function SearchBar({ onSearch, loading }: SearchBarProps) {
-  const [query, setQuery] = useState('')
+export default function SearchBar({ onSearch, loading, initialQuery = '' }: SearchBarProps) {
+  const [query, setQuery] = useState(initialQuery)
   const [category, setCategory] = useState<LawCategory | ''>('')
+
+  useEffect(() => {
+    setQuery(initialQuery)
+  }, [initialQuery])
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {

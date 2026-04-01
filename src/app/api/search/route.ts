@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import type { LawCategory, SearchResult } from '@/lib/supabase/types'
 
+const INTERNAL_LIMIT = 100 // max rows fetched per table
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const query = searchParams.get('q')?.trim()
   const category = searchParams.get('category') as LawCategory | null
   const type = searchParams.get('type') // law | jurisprudence | all
-  const limit = Math.min(parseInt(searchParams.get('limit') ?? '20'), 50)
+  const perPage = Math.min(parseInt(searchParams.get('per_page') ?? '7'), 50)
+  const page = Math.max(1, parseInt(searchParams.get('page') ?? '1'))
 
   if (!query || query.length < 2) {
     return NextResponse.json({ error: 'Query must be at least 2 characters' }, { status: 400 })
@@ -23,7 +26,7 @@ export async function GET(request: NextRequest) {
         .from('laws')
         .select('id, category, title, short_title, republic_act_no, executive_order_no, date_enacted, source_url, markdown_content, raw_text')
         .or(`title.ilike.%${query}%,republic_act_no.ilike.%${query}%,markdown_content.ilike.%${query}%,raw_text.ilike.%${query}%`)
-        .limit(limit)
+        .limit(INTERNAL_LIMIT)
 
       if (category) lawQuery = lawQuery.eq('category', category)
 
@@ -53,7 +56,7 @@ export async function GET(request: NextRequest) {
         .from('jurisprudence')
         .select('id, gr_no, title, date_promulgated, ruling, source_url')
         .or(`title.ilike.%${query}%,ruling.ilike.%${query}%,facts.ilike.%${query}%`)
-        .limit(limit)
+        .limit(INTERNAL_LIMIT)
 
       if (error) console.error('jurisprudence search error:', error)
 
@@ -76,7 +79,7 @@ export async function GET(request: NextRequest) {
         .from('admin_issuances')
         .select('id, issuing_agency, issuance_type, issuance_no, title, date_issued, source_url, markdown_content')
         .or(`title.ilike.%${query}%,markdown_content.ilike.%${query}%`)
-        .limit(Math.floor(limit / 2))
+        .limit(Math.floor(INTERNAL_LIMIT / 2))
 
       if (error) console.error('admin issuances search error:', error)
 
@@ -93,7 +96,10 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    return NextResponse.json({ results, count: results.length, query })
+    const total = results.length
+    const start = (page - 1) * perPage
+    const pageResults = results.slice(start, start + perPage)
+    return NextResponse.json({ results: pageResults, total, page, per_page: perPage, query })
   } catch (err) {
     console.error('Search API error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

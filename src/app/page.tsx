@@ -1,9 +1,12 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import SearchBar from '@/components/SearchBar'
 import SearchResultCard from '@/components/SearchResultCard'
 import UpdatesFeed from '@/components/UpdatesFeed'
+import Pagination from '@/components/Pagination'
 import type { LawCategory, SearchResult } from '@/lib/supabase/types'
 
 const QUICK_SEARCHES = [
@@ -13,38 +16,83 @@ const QUICK_SEARCHES = [
   { label: 'Jurisprudence', example: 'G.R. No.', desc: 'Supreme Court' },
 ]
 
-export default function Home() {
+const PER_PAGE = 7
+
+function HomeContent() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+
+  const urlQuery = searchParams.get('q') ?? ''
+  const urlCategory = (searchParams.get('category') ?? '') as LawCategory | ''
+  const urlPage = Math.max(1, parseInt(searchParams.get('page') ?? '1'))
+
   const [results, setResults] = useState<SearchResult[]>([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
-  const [currentQuery, setCurrentQuery] = useState('')
 
-  const handleSearch = useCallback(async (query: string, category: LawCategory | '') => {
+  const fetchResults = useCallback(async (query: string, category: LawCategory | '', page: number) => {
+    if (!query || query.length < 2) return
     setLoading(true)
     setSearched(true)
-    setCurrentQuery(query)
     try {
-      const params = new URLSearchParams({ q: query, limit: '20' })
+      const params = new URLSearchParams({ q: query, per_page: String(PER_PAGE), page: String(page) })
       if (category) params.set('category', category)
       const res = await fetch(`/api/search?${params}`)
       const json = await res.json()
-      setResults(res.ok ? (json.results ?? []) : [])
+      if (res.ok) {
+        setResults(json.results ?? [])
+        setTotal(json.total ?? 0)
+      } else {
+        setResults([])
+        setTotal(0)
+      }
     } catch {
       setResults([])
+      setTotal(0)
     } finally {
       setLoading(false)
     }
   }, [])
+
+  // Sync from URL (handles browser back/forward)
+  useEffect(() => {
+    if (urlQuery) {
+      fetchResults(urlQuery, urlCategory, urlPage)
+    } else {
+      setSearched(false)
+      setResults([])
+      setTotal(0)
+    }
+  }, [urlQuery, urlCategory, urlPage, fetchResults])
+
+  const pushUrl = (query: string, category: LawCategory | '', page: number) => {
+    const params = new URLSearchParams({ q: query })
+    if (category) params.set('category', category)
+    if (page > 1) params.set('page', String(page))
+    router.push(`/?${params}`)
+  }
+
+  const handleSearch = (query: string, category: LawCategory | '') => {
+    pushUrl(query, category, 1)
+  }
+
+  const handlePageChange = (page: number) => {
+    pushUrl(urlQuery, urlCategory, page)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const totalPages = Math.ceil(total / PER_PAGE)
 
   return (
     <div className="min-h-screen bg-gray-50">
       {/* 헤더 */}
       <header className="bg-white border-b border-gray-200 px-4 py-4">
         <div className="max-w-6xl mx-auto flex items-center gap-3">
-          <div>
+          <Link href="/" className="hover:opacity-75 transition-opacity">
             <h1 className="text-xl font-bold text-gray-900 leading-tight">PH-Law</h1>
             <p className="text-xs text-gray-500">Philippine Laws, Cases & Issuances</p>
-          </div>
+          </Link>
         </div>
       </header>
 
@@ -59,7 +107,7 @@ export default function Home() {
               </p>
             </>
           )}
-          <SearchBar onSearch={handleSearch} loading={loading} />
+          <SearchBar onSearch={handleSearch} loading={loading} initialQuery={urlQuery} />
         </div>
 
         {/* 검색 전: 퀵버튼 + 업데이트 피드 2단 레이아웃 */}
@@ -89,21 +137,21 @@ export default function Home() {
           </div>
         )}
 
-        {/* 검색 결과 */}
+        {/* 로딩 */}
         {loading && (
           <div className="flex justify-center py-16">
             <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
           </div>
         )}
 
+        {/* 검색 결과 */}
         {!loading && searched && (
           <div className="flex flex-col lg:flex-row gap-6">
-            {/* 검색 결과 */}
             <div className="flex-1">
               <p className="text-sm text-gray-500 mb-4">
-                {results.length > 0
-                  ? `${results.length} result${results.length !== 1 ? 's' : ''} for "${currentQuery}"`
-                  : `No results found for "${currentQuery}"`}
+                {total > 0
+                  ? `${total} result${total !== 1 ? 's' : ''} for "${urlQuery}"${totalPages > 1 ? ` — page ${urlPage} of ${totalPages}` : ''}`
+                  : `No results found for "${urlQuery}"`}
               </p>
               <div className="flex flex-col gap-3">
                 {results.map((r) => (
@@ -117,6 +165,7 @@ export default function Home() {
                   <p className="text-xs mt-1">Try different keywords or broaden your search.</p>
                 </div>
               )}
+              <Pagination page={urlPage} totalPages={totalPages} onPageChange={handlePageChange} />
             </div>
 
             {/* 사이드: 최신 업데이트 */}
@@ -127,5 +176,26 @@ export default function Home() {
         )}
       </main>
     </div>
+  )
+}
+
+function HomeSkeleton() {
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="bg-white border-b border-gray-200 px-4 py-4">
+        <div className="max-w-6xl mx-auto">
+          <div className="text-xl font-bold text-gray-900 leading-tight">PH-Law</div>
+          <div className="text-xs text-gray-500">Philippine Laws, Cases & Issuances</div>
+        </div>
+      </header>
+    </div>
+  )
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<HomeSkeleton />}>
+      <HomeContent />
+    </Suspense>
   )
 }
