@@ -1,0 +1,145 @@
+// Supabase 테이블 타입 정의 (schema.sql 기반)
+
+export type LawCategory =
+  | 'constitution'
+  | 'republic_act'
+  | 'executive_order'
+  | 'administrative_order'
+  | 'presidential_decree'
+  | 'commonwealth_act'
+  | 'batas_pambansa'
+  | 'other'
+
+export type LawStatus = 'active' | 'amended' | 'repealed' | 'superseded'
+
+export type ChunkType = 'article' | 'section' | 'subsection' | 'provision' | 'preamble' | 'full_text'
+
+export type IssuanceType = 'DAO' | 'MC' | 'JMC' | 'CO' | 'DO' | 'SO' | 'other'
+
+export type LguType = 'province' | 'city' | 'municipality' | 'barangay'
+
+export type DocumentFormat = 'html' | 'pdf' | 'docx' | 'scanned_pdf'
+
+export interface Law {
+  id: string
+  category: LawCategory
+  title: string
+  short_title: string | null
+  republic_act_no: string | null
+  executive_order_no: string | null
+  other_ref_no: string | null
+  date_enacted: string | null
+  date_effective: string | null
+  date_signed: string | null
+  status: LawStatus
+  amended_by: string[] | null
+  repealed_by: string | null
+  source_url: string
+  document_format: DocumentFormat
+  raw_html: string | null
+  raw_text: string | null
+  markdown_content: string | null
+  language: string
+  scraped_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LawChunk {
+  id: string
+  law_id: string
+  chunk_type: ChunkType
+  article_no: string | null
+  section_no: string | null
+  title: string | null
+  content: string
+  token_count: number | null
+  embedding: number[] | null
+  created_at: string
+}
+
+export interface Jurisprudence {
+  id: string
+  gr_no: string
+  title: string
+  date_promulgated: string | null
+  ponente: string | null
+  court_division: string | null
+  per_curiam: boolean
+  facts: string | null
+  issues: string | null
+  ruling: string | null
+  ratio: string | null
+  cited_laws: string[] | null
+  related_law_ids: string[] | null
+  source_url: string
+  markdown_content: string | null
+  embedding: number[] | null
+  scraped_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface AdminIssuance {
+  id: string
+  issuing_agency: string
+  issuance_type: IssuanceType
+  issuance_no: string | null
+  title: string
+  date_issued: string | null
+  date_effective: string | null
+  parent_law_id: string | null
+  subject_tags: string[] | null
+  source_url: string
+  document_format: DocumentFormat
+  markdown_content: string | null
+  embedding: number[] | null
+  scraped_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LguOrdinance {
+  id: string
+  lgu_name: string
+  lgu_type: LguType
+  region: string | null
+  province: string | null
+  ordinance_no: string | null
+  title: string
+  date_enacted: string | null
+  date_effective: string | null
+  subject_tags: string[] | null
+  source_url: string
+  document_format: DocumentFormat
+  markdown_content: string | null
+  embedding: number[] | null
+  scraped_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CrawlLog {
+  id: string
+  source_name: string
+  source_url: string | null
+  status: 'success' | 'failed' | 'skipped'
+  records_added: number
+  records_updated: number
+  error_message: string | null
+  started_at: string
+  finished_at: string | null
+}
+
+// 검색 결과 타입
+export interface SearchResult {
+  type: 'law' | 'jurisprudence' | 'admin_issuance' | 'lgu_ordinance'
+  id: string
+  title: string
+  category?: LawCategory
+  ref_no?: string
+  date?: string
+  snippet: string
+  source_url: string
+  similarity?: number
+}

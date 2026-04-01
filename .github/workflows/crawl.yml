@@ -1,0 +1,96 @@
+name: PH-Law Crawler
+
+on:
+  schedule:
+    # 매일 오전 2시 UTC = 필리핀 시간 오전 10시
+    # --update 모드로 최신 항목만 빠르게 확인
+    - cron: '0 2 * * *'
+
+    # 매주 일요일 오전 3시 UTC = 필리핀 시간 오전 11시
+    # 전체 재수집 (변경된 항목 포함 전체 점검)
+    - cron: '0 3 * * 0'
+
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Crawl mode'
+        required: true
+        default: 'update'
+        type: choice
+        options:
+          - update      # 최신 항목만 빠르게
+          - full        # 전체 수집
+          - test        # 소량 테스트
+      category:
+        description: 'Category (all / ra-only / eo-only / juris-only)'
+        required: false
+        default: 'all'
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crawler
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: crawler/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Create .env
+        run: |
+          cat > .env << EOF
+          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VOYAGE_API_KEY=${{ secrets.VOYAGE_API_KEY }}
+          INGEST_API_KEY=${{ secrets.INGEST_API_KEY }}
+          EOF
+
+      - name: Determine run args
+        id: args
+        run: |
+          # 스케줄 트리거 판단
+          EVENT="${{ github.event_name }}"
+          CRON="${{ github.event.schedule }}"
+
+          if [ "$EVENT" = "schedule" ]; then
+            if [ "$CRON" = "0 3 * * 0" ]; then
+              # 주간 전체 수집 (일요일)
+              echo "flags=" >> $GITHUB_OUTPUT
+            else
+              # 일일 업데이트
+              echo "flags=--update" >> $GITHUB_OUTPUT
+            fi
+          else
+            # 수동 실행
+            MODE="${{ github.event.inputs.mode }}"
+            CAT="${{ github.event.inputs.category }}"
+            FLAGS=""
+            [ "$MODE"  = "update" ] && FLAGS="--update"
+            [ "$MODE"  = "test"   ] && FLAGS="--test"
+            [ "$CAT"   = "ra-only"    ] && FLAGS="$FLAGS --ra-only"
+            [ "$CAT"   = "eo-only"    ] && FLAGS="$FLAGS --eo-only"
+            [ "$CAT"   = "juris-only" ] && FLAGS="$FLAGS --juris-only"
+            echo "flags=$FLAGS" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Run crawler
+        run: python run_all.py ${{ steps.args.outputs.flags }}
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crawler-log-${{ github.run_id }}
+          path: crawler/crawler.log
+          retention-days: 7
