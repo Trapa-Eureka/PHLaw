@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { ExternalLink, Scale, FileText, Building2, MapPin, ChevronDown } from 'lucide-react'
 import type { SearchResult } from '@/lib/supabase/types'
 
@@ -15,11 +16,19 @@ interface SearchResultCardProps {
   result: SearchResult
 }
 
+// 상세 페이지 경로 결정
+function detailHref(result: SearchResult): string | null {
+  if (result.type === 'law') return `/law/${result.id}`
+  if (result.type === 'jurisprudence') return `/case/${result.id}`
+  return null
+}
+
 export default function SearchResultCard({ result }: SearchResultCardProps) {
   const [open, setOpen] = useState(false)
   const config = TYPE_CONFIG[result.type]
   const Icon = config.icon
   const hasSnippet = !!result.snippet
+  const href = detailHref(result)
 
   return (
     <div className="border border-gray-200 rounded-lg bg-white hover:border-blue-300 transition-colors">
@@ -41,9 +50,19 @@ export default function SearchResultCard({ result }: SearchResultCardProps) {
               <span className="text-xs text-gray-400">{result.date}</span>
             )}
           </div>
-          <h3 className="text-sm font-semibold text-gray-900 leading-snug">
-            {result.title}
-          </h3>
+          {href ? (
+            <Link
+              href={href}
+              onClick={(e) => e.stopPropagation()}
+              className="text-sm font-semibold text-gray-900 hover:text-blue-600 leading-snug transition-colors"
+            >
+              {result.title}
+            </Link>
+          ) : (
+            <h3 className="text-sm font-semibold text-gray-900 leading-snug">
+              {result.title}
+            </h3>
+          )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0 mt-0.5">

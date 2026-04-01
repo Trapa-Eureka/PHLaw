@@ -6,6 +6,7 @@ Jurisprudence Spider — 판례 수집 (LawPhil 2024/2025)
 import asyncio
 import logging
 import re
+import unicodedata
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -13,6 +14,19 @@ from bs4 import BeautifulSoup
 
 from utils.http import fetch
 from utils.ingest import upsert_jurisprudence, log_crawl
+
+
+# 각주 잔해 문자 정제 (U+1D00–U+1DFF: Latin Extended Phonetic 범위)
+_FOOTNOTE_CHAR_RE  = re.compile(r'[\u1D00-\u1DFF\u00AA\u00BA\u02B0-\u02FF]+')
+_FOOTNOTE_LINE_RE  = re.compile(r'^\s*\d{1,3}\s*$', re.MULTILINE)
+_EXCESS_BLANK_RE   = re.compile(r'\n{3,}')
+
+def _clean_text(text: str) -> str:
+    """HTML 추출 텍스트에서 각주 잔해 문자 제거"""
+    text = _FOOTNOTE_CHAR_RE.sub('', text)
+    text = _FOOTNOTE_LINE_RE.sub('', text)
+    text = _EXCESS_BLANK_RE.sub('\n\n', text)
+    return text.strip()
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +119,7 @@ def parse_case_page(html: str, url: str) -> Optional[Dict]:
         "court_division": division,
         "cited_laws": cited[:20],
         "source_url": url,
-        "markdown_content": raw_text[:80000],
+        "markdown_content": _clean_text(raw_text)[:80000],
         "scraped_at": datetime.utcnow().isoformat(),
     }
 
