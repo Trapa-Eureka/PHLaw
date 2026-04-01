@@ -1,17 +1,151 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl
+// ─────────────────────────────────────────────
+// 1. 공격 패턴 정의
+// ─────────────────────────────────────────────
 
-  // 정적 파일, Next.js 내부 경로, API 제외
+// 알려진 공격 경로 (스캐너가 자동으로 탐색하는 경로)
+const MALICIOUS_PATHS = [
+  // 환경변수 / 설정 파일
+  '/.env', '/.env.local', '/.env.production', '/.env.backup',
+  '/config.php', '/config.yml', '/config.json', '/.git/config',
+  '/composer.json', '/package.json.bak',
+  // 관리자 경로
+  '/admin', '/administrator', '/wp-admin', '/wp-login.php',
+  '/phpmyadmin', '/pma', '/adminer', '/dbadmin',
+  // CMS / 프레임워크 탐지
+  '/wp-content', '/wp-includes', '/xmlrpc.php',
+  '/joomla', '/drupal', '/magento',
+  // 서버 정보
+  '/server-status', '/server-info', '/.htaccess', '/.htpasswd',
+  '/web.config', '/nginx.conf', '/apache.conf',
+  // 백업 / 덤프 파일
+  '/backup', '/dump.sql', '/database.sql', '/db.sql',
+  '/backup.zip', '/www.zip', '/site.tar.gz',
+  // 쉘 / 웹쉘
+  '/shell.php', '/cmd.php', '/c99.php', '/r57.php',
+  '/webshell', '/backdoor',
+  // 기타 취약점 탐색
+  '/actuator', '/actuator/health', '/actuator/env',  // Spring Boot
+  '/.aws/credentials', '/.ssh/id_rsa',
+  '/etc/passwd', '/proc/self/environ',
+]
+
+// SQL 인젝션 패턴
+const SQL_INJECTION_PATTERNS = [
+  /(\bunion\b.{0,20}\bselect\b)/i,
+  /(\bselect\b.{0,20}\bfrom\b)/i,
+  /(\bdrop\b.{0,20}\btable\b)/i,
+  /(\binsert\b.{0,20}\binto\b)/i,
+  /(\bdelete\b.{0,20}\bfrom\b)/i,
+  /(';|';--|';\s*--)/,
+  /(\bor\b\s+['"]?\d+['"]?\s*=\s*['"]?\d)/i,
+  /(1\s*=\s*1|'1'\s*=\s*'1')/,
+  /(\bexec\b|\bexecute\b).{0,10}\(/i,
+  /(xp_cmdshell|sp_executesql)/i,
+]
+
+// XSS 패턴
+const XSS_PATTERNS = [
+  /<script[\s>]/i,
+  /javascript\s*:/i,
+  /on\w+\s*=\s*["']?\s*(alert|confirm|prompt|eval)\s*\(/i,
+  /<iframe/i,
+  /document\.(cookie|write|location)/i,
+  /eval\s*\(/i,
+]
+
+// 경로 탐색 (Path Traversal)
+const PATH_TRAVERSAL_PATTERNS = [
+  /\.\.\//,
+  /\.\.%2f/i,
+  /%2e%2e%2f/i,
+  /%252e%252e/i,
+  /\/etc\/passwd/i,
+  /\/proc\/self/i,
+]
+
+// 악성 스캐너 / 봇 User-Agent
+const BAD_BOTS = [
+  'sqlmap', 'nikto', 'nmap', 'masscan', 'zgrab',
+  'dirbuster', 'gobuster', 'wfuzz', 'ffuf', 'nuclei',
+  'acunetix', 'nessus', 'openvas', 'w3af', 'skipfish',
+  'havij', 'pangolin', 'jsql', 'bbscan',
+  'python-requests/2.', 'go-http-client/1.',  // 스캐너가 자주 쓰는 기본 UA
+  'curl/7.', 'wget/',                          // 자동화 스크립트
+]
+
+// ─────────────────────────────────────────────
+// 2. 감지 함수
+// ─────────────────────────────────────────────
+
+type DetectResult = { blocked: true; type: string; rule: string } | { blocked: false }
+
+function detectAttack(pathname: string, search: string, userAgent: string): DetectResult {
+  const fullPath = pathname.toLowerCase()
+  const query    = decodeURIComponent(search).toLowerCase()
+  const ua       = userAgent.toLowerCase()
+
+  // 경로 스캔
+  for (const p of MALICIOUS_PATHS) {
+    if (fullPath === p || fullPath.startsWith(p + '/') || fullPath.startsWith(p + '.')) {
+      return { blocked: true, type: 'path_scan', rule: p }
+    }
+  }
+
+  // 경로 탐색
+  for (const re of PATH_TRAVERSAL_PATTERNS) {
+    if (re.test(fullPath) || re.test(query)) {
+      return { blocked: true, type: 'path_traversal', rule: re.source }
+    }
+  }
+
+  // SQL 인젝션 (쿼리스트링만 검사)
+  if (query) {
+    for (const re of SQL_INJECTION_PATTERNS) {
+      if (re.test(query)) {
+        return { blocked: true, type: 'sql_injection', rule: re.source }
+      }
+    }
+
+    // XSS (쿼리스트링만 검사)
+    for (const re of XSS_PATTERNS) {
+      if (re.test(query)) {
+        return { blocked: true, type: 'xss', rule: re.source }
+      }
+    }
+  }
+
+  // 악성 봇 UA
+  for (const bot of BAD_BOTS) {
+    if (ua.includes(bot)) {
+      return { blocked: true, type: 'bad_bot', rule: bot }
+    }
+  }
+
+  return { blocked: false }
+}
+
+// ─────────────────────────────────────────────
+// 3. 프록시 핸들러
+// ─────────────────────────────────────────────
+
+type GeoInfo = { country?: string; city?: string; region?: string }
+
+export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl
+
+  // 정적 파일, Next.js 내부 경로 제외 (API는 공격 감지 포함)
   if (
     pathname.startsWith('/_next') ||
-    pathname.startsWith('/api') ||
     pathname.startsWith('/favicon') ||
     /\.\w+$/.test(pathname)
   ) {
     return NextResponse.next()
   }
+
+  const userAgent = request.headers.get('user-agent') ?? ''
+  const detect    = detectAttack(pathname, search, userAgent)
 
   // IP 추출
   const ip =
@@ -19,24 +153,39 @@ export async function proxy(request: NextRequest) {
     request.headers.get('x-real-ip') ??
     'unknown'
 
-  // 1순위: Vercel이 프로덕션에서 자동 주입하는 헤더
+  // Vercel geo 헤더
   const country = request.headers.get('x-vercel-ip-country')
   const city    = request.headers.get('x-vercel-ip-city')
-      ? decodeURIComponent(request.headers.get('x-vercel-ip-city')!)
-      : null
+    ? decodeURIComponent(request.headers.get('x-vercel-ip-city')!)
+    : null
   const region  = request.headers.get('x-vercel-ip-country-region')
 
+  if (detect.blocked) {
+    // 공격 감지 → 로그 기록 후 404 반환
+    logSecurity({
+      ip,
+      country,
+      city,
+      path:        pathname + search,
+      user_agent:  userAgent,
+      attack_type: detect.type,
+      matched_rule: detect.rule,
+    }).catch(() => {})
+
+    return NextResponse.rewrite(new URL('/not-found', request.url), { status: 404 })
+  }
+
+  // 정상 요청 → 방문자 로그
   const payload: Record<string, string | null> = {
     ip,
     country,
     city,
     region,
     path:       pathname,
-    user_agent: request.headers.get('user-agent') ?? null,
-    referer:    request.headers.get('referer')    ?? null,
+    user_agent: userAgent,
+    referer:    request.headers.get('referer') ?? null,
   }
 
-  // 2순위: Vercel 헤더가 없으면(로컬 개발) ip-api.com으로 조회
   if (!country && ip !== 'unknown' && ip !== '::1' && ip !== '127.0.0.1') {
     resolveGeoAndLog(ip, payload).catch(() => {})
   } else {
@@ -46,35 +195,46 @@ export async function proxy(request: NextRequest) {
   return NextResponse.next()
 }
 
+// ─────────────────────────────────────────────
+// 4. Supabase 로그 저장
+// ─────────────────────────────────────────────
+
+async function logSecurity(data: Record<string, string | null>) {
+  await supabaseInsert('security_logs', data)
+}
+
+async function logVisit(data: Record<string, string | null>) {
+  await supabaseInsert('visitor_logs', data)
+}
+
 async function resolveGeoAndLog(ip: string, payload: Record<string, string | null>) {
   try {
-    const res  = await fetch(`http://ip-api.com/json/${ip}?fields=country,countryCode,city,regionName`, {
-      signal: AbortSignal.timeout(3000),
-    })
+    const res = await fetch(
+      `http://ip-api.com/json/${ip}?fields=countryCode,city,regionName`,
+      { signal: AbortSignal.timeout(3000) }
+    )
     if (res.ok) {
       const geo = await res.json()
       payload.country = geo.countryCode ?? null
       payload.city    = geo.city        ?? null
       payload.region  = geo.regionName  ?? null
     }
-  } catch {
-    // geo 조회 실패해도 나머지 데이터는 저장
-  }
+  } catch { /* geo 실패 시 나머지 데이터만 저장 */ }
   await logVisit(payload)
 }
 
-async function logVisit(data: Record<string, string | null>) {
+async function supabaseInsert(table: string, data: Record<string, string | null>) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const serviceKey  = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!supabaseUrl || !serviceKey) return
 
-  await fetch(`${supabaseUrl}/rest/v1/visitor_logs`, {
+  await fetch(`${supabaseUrl}/rest/v1/${table}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      apikey:         serviceKey,
-      Authorization:  `Bearer ${serviceKey}`,
-      Prefer:         'return=minimal',
+      apikey:        serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      Prefer:        'return=minimal',
     },
     body: JSON.stringify(data),
   })
