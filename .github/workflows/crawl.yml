@@ -22,7 +22,7 @@ on:
           - full        # 전체 수집
           - test        # 소량 테스트
       category:
-        description: 'Category (all / ra-only / eo-only / juris-only)'
+        description: 'Category (all / ra-only / eo-only / juris-only / admin-only)'
         required: false
         default: 'all'
 
@@ -81,6 +81,7 @@ jobs:
             [ "$CAT"   = "ra-only"    ] && FLAGS="$FLAGS --ra-only"
             [ "$CAT"   = "eo-only"    ] && FLAGS="$FLAGS --eo-only"
             [ "$CAT"   = "juris-only" ] && FLAGS="$FLAGS --juris-only"
+            [ "$CAT"   = "admin-only" ] && FLAGS="$FLAGS --admin-only"
             echo "flags=$FLAGS" >> $GITHUB_OUTPUT
           fi
 

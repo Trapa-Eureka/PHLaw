@@ -3,7 +3,7 @@
 import asyncio
 import random
 import logging
-from typing import Optional
+from typing import Dict, Optional
 
 import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
@@ -16,7 +16,11 @@ HEADERS = {
         "AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/124.0.0.0 Safari/537.36"
     ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Connection": "keep-alive",
+    "Upgrade-Insecure-Requests": "1",
 }
 
 # 요청 간 딜레이 (초)
@@ -35,10 +39,11 @@ async def polite_delay() -> None:
     retry=retry_if_exception_type((httpx.HTTPError, httpx.TimeoutException)),
     reraise=True,
 )
-async def fetch(url: str, timeout: int = 30) -> Optional[str]:
+async def fetch(url: str, timeout: int = 30, extra_headers: Optional[Dict[str, str]] = None) -> Optional[str]:
     """HTML 페이지 가져오기 (retry 포함)"""
     await polite_delay()
-    async with httpx.AsyncClient(headers=HEADERS, follow_redirects=True, timeout=timeout) as client:
+    headers = {**HEADERS, **(extra_headers or {})}
+    async with httpx.AsyncClient(headers=headers, follow_redirects=True, timeout=timeout) as client:
         response = await client.get(url)
         response.raise_for_status()
         logger.info(f"Fetched {url} [{response.status_code}]")

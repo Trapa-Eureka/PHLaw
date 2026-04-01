@@ -8,6 +8,8 @@ export async function GET(request: NextRequest) {
 
   const supabase = createServiceClient()
 
+  const recordType = searchParams.get('record_type') // 'law' | 'jurisprudence' | 'admin_issuance' | null
+
   try {
     let query = supabase
       .from('law_updates')
@@ -15,7 +17,8 @@ export async function GET(request: NextRequest) {
       .order('detected_at', { ascending: false })
       .limit(limit)
 
-    if (type) query = query.eq('update_type', type)
+    if (type)       query = query.eq('update_type', type)
+    if (recordType) query = query.eq('record_type', recordType)
 
     const { data, error } = await query
     if (error) throw error

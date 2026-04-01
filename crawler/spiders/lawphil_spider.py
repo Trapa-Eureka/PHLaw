@@ -5,20 +5,27 @@ LawPhil Spider — Republic Acts (RA) 수집
 
 import asyncio
 import logging
+import os
 import re
+import tempfile
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from bs4 import BeautifulSoup
 
-from utils.http import fetch
+from parsers.docx_parser import auto_convert
+from utils.http import fetch, download_file
 from utils.ingest import upsert_law, log_crawl
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://lawphil.net"
+BASE_URL  = "https://lawphil.net"
 INDEX_URL = "https://lawphil.net/statutes/repacts/"
 
+
+# ─────────────────────────────────────────────
+# 파싱
+# ─────────────────────────────────────────────
 
 def parse_ra_index(html: str, years: Optional[List[int]] = None) -> List[Dict]:
     """
@@ -28,12 +35,11 @@ def parse_ra_index(html: str, years: Optional[List[int]] = None) -> List[Dict]:
     """
     soup = BeautifulSoup(html, "lxml")
     links = []
-    seen = set()
+    seen: set = set()
     for a in soup.find_all("a", href=True):
         href = a["href"]
         text = a.get_text(strip=True)
         if re.search(r"ra\d{4}/ra_\d+_\d{4}\.html", href, re.I):
-            # 연도 필터
             if years:
                 year_match = re.search(r"ra(\d{4})/", href, re.I)
                 if not year_match or int(year_match.group(1)) not in years:
@@ -45,8 +51,12 @@ def parse_ra_index(html: str, years: Optional[List[int]] = None) -> List[Dict]:
     return links
 
 
-def parse_ra_page(html: str, url: str) -> Optional[Dict]:
-    """RA 개별 페이지 파싱"""
+def parse_ra_page(html: str, url: str) -> Optional[Tuple[Dict, Optional[str]]]:
+    """
+    RA 개별 페이지 파싱.
+    Returns:
+        (data_dict, doc_url) — doc_url은 DOCX/PDF 링크 (없으면 None)
+    """
     soup = BeautifulSoup(html, "lxml")
 
     title_tag = soup.find("h1") or soup.find("h2") or soup.find("title")
@@ -72,21 +82,56 @@ def parse_ra_page(html: str, url: str) -> Optional[Dict]:
     if not title or len(raw_text) < 100:
         return None
 
-    return {
-        "category": "republic_act",
-        "title": title,
-        "republic_act_no": ra_no,
-        "source_url": url,
-        "document_format": "html",
-        "raw_text": raw_text[:50000],
-        "date_enacted": date_enacted,
-        "language": "en",
-        "scraped_at": datetime.utcnow().isoformat(),
-    }
+    # DOCX / PDF 다운로드 링크 탐지
+    doc_url: Optional[str] = None
+    base = url.rsplit("/", 1)[0]
+    for a in soup.find_all("a", href=True):
+        href = a["href"].strip()
+        if re.search(r"\.(docx|pdf)$", href, re.I):
+            doc_url = href if href.startswith("http") else f"{base}/{href.lstrip('/')}"
+            break
 
+    data: Dict = {
+        "category":        "republic_act",
+        "title":           title,
+        "republic_act_no": ra_no,
+        "source_url":      url,
+        "document_format": "html",
+        "raw_text":        raw_text[:50000],
+        "date_enacted":    date_enacted,
+        "language":        "en",
+        "scraped_at":      datetime.utcnow().isoformat(),
+    }
+    return data, doc_url
+
+
+async def _fetch_markdown(doc_url: str) -> Optional[str]:
+    """DOCX/PDF 다운로드 → Markdown 변환. 실패 시 None 반환."""
+    ext = ".docx" if doc_url.lower().endswith(".docx") else ".pdf"
+    with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+        tmp_path = tmp.name
+
+    try:
+        ok = await download_file(doc_url, tmp_path)
+        if not ok:
+            return None
+        return auto_convert(tmp_path)
+    except Exception as e:
+        logger.warning(f"_fetch_markdown failed ({doc_url}): {e}")
+        return None
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
+# ─────────────────────────────────────────────
+# 크롤 진입점
+# ─────────────────────────────────────────────
 
 async def crawl_ra_list(limit: Optional[int] = None, years: Optional[List[int]] = None) -> None:
-    """RA 목록 → 개별 페이지 수집"""
+    """RA 목록 → 개별 페이지 수집 (DOCX/PDF 변환 포함)"""
     started_at = datetime.utcnow().isoformat()
     added = updated = failed = 0
 
@@ -110,25 +155,38 @@ async def crawl_ra_list(limit: Optional[int] = None, years: Optional[List[int]] 
         logger.info(f"[{i}/{len(links)}] {url}")
         try:
             page_html = await fetch(url)
-            data = parse_ra_page(page_html, url)
-            if data:
-                record_id, status = await upsert_law(data)
-                if status == "new":
-                    added += 1
-                elif status == "updated":
-                    updated += 1
-                elif status == "failed":
-                    failed += 1
-            else:
+            parsed = parse_ra_page(page_html, url)
+            if not parsed:
                 logger.warning(f"Skipping (parse failed): {url}")
                 failed += 1
+                continue
+
+            data, doc_url = parsed
+
+            # DOCX/PDF가 있으면 변환하여 markdown_content에 저장
+            if doc_url:
+                logger.info(f"  Downloading doc: {doc_url}")
+                markdown = await _fetch_markdown(doc_url)
+                if markdown:
+                    data["markdown_content"] = markdown
+                    data["document_format"] = "docx" if doc_url.lower().endswith(".docx") else "pdf"
+                    logger.info(f"  Converted to markdown ({len(markdown)} chars)")
+
+            record_id, status = await upsert_law(data)
+            if status == "new":
+                added += 1
+            elif status == "updated":
+                updated += 1
+            elif status == "failed":
+                failed += 1
+
         except Exception as e:
             logger.error(f"Error processing {url}: {e}")
             failed += 1
             continue
 
     finished_at = datetime.utcnow().isoformat()
-    status = "success" if failed == 0 else ("failed" if added + updated == 0 else "success")
+    status = "success" if added + updated > 0 else ("failed" if failed > 0 else "success")
     await log_crawl(
         "lawphil_ra", INDEX_URL, status,
         records_added=added, records_updated=updated,
@@ -145,5 +203,4 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     limit = int(sys.argv[1]) if len(sys.argv) > 1 else None
-    # 기본: 2024, 2025년도만 수집
     asyncio.run(crawl_ra_list(limit=limit, years=[2024, 2025]))
