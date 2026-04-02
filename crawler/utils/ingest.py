@@ -108,8 +108,8 @@ async def upsert_law(data: Dict[str, Any]) -> Tuple[Optional[str], str]:
         title  = data.get("title", "")
         ref_no = data.get("republic_act_no") or data.get("executive_order_no")
 
-        # markdown_content가 있으면 law_chunks 생성
-        markdown = data.get("markdown_content") or ""
+        # markdown_content 우선, 없으면 raw_text로 law_chunks 생성
+        markdown = data.get("markdown_content") or data.get("raw_text") or ""
         is_new     = not existing
         old_hash   = _text_hash(existing.get("raw_text") or existing.get("markdown_content")) if existing else ""
         new_hash   = _text_hash(data.get("raw_text") or data.get("markdown_content"))
@@ -291,6 +291,65 @@ async def upsert_admin_issuance(data: Dict[str, Any]) -> Tuple[Optional[str], st
 
     except Exception as e:
         logger.error(f"upsert_admin_issuance failed for {data.get('source_url')}: {e}")
+        return None, "failed"
+
+
+async def upsert_lgu_ordinance(data: Dict[str, Any]) -> Tuple[Optional[str], str]:
+    """
+    lgu_ordinances 테이블에 upsert. 변경 감지 포함.
+    Returns: (record_id, 'new' | 'updated' | 'unchanged' | 'failed')
+    """
+    try:
+        source_url = data.get("source_url", "")
+
+        try:
+            supabase = get_supabase()
+            res = supabase.table("lgu_ordinances").select("id, markdown_content").eq("source_url", source_url).limit(1).execute()
+            existing = res.data[0] if res.data else None
+        except Exception:
+            existing = None
+
+        embed_text = " ".join(filter(None, [
+            data.get("lgu_name", ""),
+            data.get("title", ""),
+            (data.get("markdown_content") or "")[:2000],
+        ])).strip()
+        if embed_text:
+            embedding = embed_single(embed_text, input_type="document")
+            if embedding:
+                data = {**data, "embedding": embedding}
+
+        result = (
+            supabase.table("lgu_ordinances")
+            .upsert(data, on_conflict="source_url")
+            .execute()
+        )
+        record_id = result.data[0]["id"] if result.data else None
+        if not record_id:
+            return None, "failed"
+
+        title  = data.get("title", "")
+        ref_no = data.get("ordinance_no")
+        is_new = not existing
+        old_hash = _text_hash(existing.get("markdown_content")) if existing else ""
+        new_hash = _text_hash(data.get("markdown_content"))
+        content_changed = is_new or (old_hash != new_hash)
+
+        if is_new:
+            _record_update(supabase, "lgu_ordinance", record_id, title, ref_no, source_url, "new")
+            logger.info(f"[NEW] {title}")
+            return record_id, "new"
+        elif content_changed:
+            _record_update(supabase, "lgu_ordinance", record_id, title, ref_no, source_url, "updated",
+                           change_summary="Content updated")
+            logger.info(f"[UPDATED] {title}")
+            return record_id, "updated"
+        else:
+            logger.info(f"[UNCHANGED] {title}")
+            return record_id, "unchanged"
+
+    except Exception as e:
+        logger.error(f"upsert_lgu_ordinance failed for {data.get('source_url')}: {e}")
         return None, "failed"
 
 

@@ -80,9 +80,17 @@ def parse_case_page(html: str, url: str) -> Optional[Dict]:
     if not gr_no:
         return None
 
-    # 제목
-    title_tag = soup.find("h1") or soup.find("h2")
-    title = title_tag.get_text(strip=True) if title_tag else gr_no
+    # 제목: "PARTY-A VS. PARTY-B" 패턴 우선 추출 (LawPhil에는 h1/h2 없음)
+    lines = [l.strip() for l in full_text[:3000].split("\n") if l.strip()]
+    title = gr_no  # 기본값
+    for line in lines[:60]:
+        if re.search(r'\bVS?\.\s+', line, re.I) and len(line) > 15:
+            # 실제 당사자명 포함 라인
+            clean = re.sub(r',?\s*(PLAINTIFF|DEFENDANT|APPELLEE|APPELLANT|PETITIONER|RESPONDENT)[\w\-]*', '', line, flags=re.I)
+            clean = re.sub(r'\s+', ' ', clean).strip().rstrip(',')
+            if len(clean) > 10:
+                title = clean[:300]
+                break
 
     # 날짜
     date_match = re.search(
@@ -111,12 +119,22 @@ def parse_case_page(html: str, url: str) -> Optional[Dict]:
     body = soup.find("body")
     raw_text = body.get_text(separator="\n", strip=True) if body else ""
 
+    # Ruling: WHEREFORE / ACCORDINGLY 이후 단락 추출
+    ruling: Optional[str] = None
+    ruling_match = re.search(
+        r'(WHEREFORE|ACCORDINGLY)[,\s].*?SO ORDERED\.',
+        raw_text, re.IGNORECASE | re.DOTALL
+    )
+    if ruling_match:
+        ruling = re.sub(r'\s+', ' ', ruling_match.group(0)).strip()[:3000]
+
     return {
         "gr_no": gr_no,
         "title": title,
         "date_promulgated": date_promulgated,
         "ponente": ponente,
         "court_division": division,
+        "ruling": ruling,
         "cited_laws": cited[:20],
         "source_url": url,
         "markdown_content": _clean_text(raw_text)[:80000],

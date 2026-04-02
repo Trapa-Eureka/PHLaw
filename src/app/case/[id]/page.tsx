@@ -20,7 +20,14 @@ function formatDate(d: string | null) {
   return new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-// ─── 섹션 카드 ─────────────────────────────────────────
+function toEmbStr(emb: unknown): string | null {
+  if (!emb) return null
+  if (typeof emb === 'string') return emb
+  if (Array.isArray(emb)) return `[${(emb as number[]).join(',')}]`
+  return null
+}
+
+// ─── 서브 컴포넌트 ─────────────────────────────────────
 
 function Section({ label, content }: { label: string; content: string | null }) {
   if (!content) return null
@@ -34,7 +41,31 @@ function Section({ label, content }: { label: string; content: string | null }) 
   )
 }
 
+function RelatedCard({ href, label, labelColor, title, meta }: {
+  href: string
+  label: string
+  labelColor: string
+  title: string
+  meta?: string
+}) {
+  return (
+    <Link
+      href={href}
+      className="block p-3 rounded-lg border border-gray-200 bg-white hover:border-blue-300 hover:shadow-sm transition-all"
+    >
+      <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium mb-1.5 ${labelColor}`}>
+        {label}
+      </span>
+      <p className="text-xs font-semibold text-gray-800 leading-snug line-clamp-2">{title}</p>
+      {meta && <p className="text-xs text-gray-400 mt-1 font-mono">{meta}</p>}
+    </Link>
+  )
+}
+
 // ─── 페이지 ───────────────────────────────────────────
+
+type MatchedLaw  = { id: string; title: string; category: string; republic_act_no: string | null; date_enacted: string | null; similarity: number }
+type MatchedCase = { id: string; gr_no: string; title: string; date_promulgated: string | null; similarity: number }
 
 export default async function CaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -50,6 +81,44 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
 
   const c = data as Jurisprudence
   const hasStructured = c.facts || c.issues || c.ruling || c.ratio
+  const citedLaws     = c.cited_laws ?? []
+  const emb           = toEmbStr(c.embedding)
+
+  // ── 인용 법령 링크 조회 ─────────────────────────────
+  const citedLawMap = new Map<string, { id: string; title: string }>()
+  if (citedLaws.length > 0) {
+    const orFilter = citedLaws
+      .map(n => `republic_act_no.ilike.%${n.trim()}%`)
+      .join(',')
+    const { data: matchedLaws } = await supabase
+      .from('laws')
+      .select('id, title, republic_act_no')
+      .or(orFilter)
+
+    matchedLaws?.forEach(law => {
+      const nums: string[] = (law.republic_act_no ?? '').match(/\d+/g) ?? []
+      nums.forEach(num => {
+        citedLaws.forEach(cl => {
+          if (cl.trim() === num) {
+            citedLawMap.set(cl.trim(), { id: law.id, title: law.title })
+          }
+        })
+      })
+    })
+  }
+
+  // ── 관련 법령/판례 (pgvector) ──────────────────────
+  let relatedLaws:  MatchedLaw[]  = []
+  let relatedCases: MatchedCase[] = []
+
+  if (emb) {
+    const [{ data: rl }, { data: rc }] = await Promise.all([
+      supabase.rpc('match_laws', { query_embedding: emb, match_count: 4, match_threshold: 0.5 }),
+      supabase.rpc('match_jurisprudence', { query_embedding: emb, match_count: 5, match_threshold: 0.5 }),
+    ])
+    relatedLaws  = ((rl ?? []) as MatchedLaw[]).slice(0, 3)
+    relatedCases = ((rc ?? []) as MatchedCase[]).filter(r => r.id !== id).slice(0, 3)
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -105,16 +174,28 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
             )}
           </div>
 
-          {/* 인용 법령 */}
-          {c.cited_laws && c.cited_laws.length > 0 && (
+          {/* 인용 법령 — 링크 연결 */}
+          {citedLaws.length > 0 && (
             <div className="mt-4 pt-4 border-t border-gray-100">
               <p className="text-xs text-gray-500 mb-1.5 font-medium">Cited Laws</p>
               <div className="flex flex-wrap gap-1.5">
-                {c.cited_laws.map((law, i) => (
-                  <span key={i} className="px-2 py-0.5 rounded text-xs bg-blue-50 text-blue-700 font-mono">
-                    {law}
-                  </span>
-                ))}
+                {citedLaws.map((raNum, i) => {
+                  const lawData = citedLawMap.get(raNum.trim())
+                  return lawData ? (
+                    <Link
+                      key={i}
+                      href={`/law/${lawData.id}`}
+                      className="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-700 font-mono hover:bg-blue-200 transition-colors"
+                      title={lawData.title}
+                    >
+                      RA {raNum}
+                    </Link>
+                  ) : (
+                    <span key={i} className="px-2 py-0.5 rounded text-xs bg-blue-50 text-blue-600 font-mono">
+                      RA {raNum}
+                    </span>
+                  )
+                })}
               </div>
             </div>
           )}
@@ -131,10 +212,12 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
               View Original Source
             </a>
           </div>
+
+          {/* AI 요약 — 추후 무료 API 키(Gemini/Groq) 설정 후 SummarizeButton 복원 */}
         </div>
 
         {/* 본문 */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
           <h2 className="text-base font-semibold text-gray-800 mb-5 flex items-center gap-2">
             <FileText className="w-4 h-4 text-green-500" />
             Decision
@@ -157,6 +240,44 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
             </p>
           )}
         </div>
+
+        {/* 관련 법령 */}
+        {relatedLaws.length > 0 && (
+          <div className="mb-6">
+            <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Related Laws</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {relatedLaws.map(law => (
+                <RelatedCard
+                  key={law.id}
+                  href={`/law/${law.id}`}
+                  label={law.category.replace(/_/g, ' ')}
+                  labelColor="bg-blue-100 text-blue-700"
+                  title={law.title}
+                  meta={law.republic_act_no ?? (law.date_enacted ? law.date_enacted.slice(0, 4) : undefined) ?? undefined}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 관련 판례 */}
+        {relatedCases.length > 0 && (
+          <div className="mb-6">
+            <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Related Cases</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {relatedCases.map(rc => (
+                <RelatedCard
+                  key={rc.id}
+                  href={`/case/${rc.id}`}
+                  label="Case"
+                  labelColor="bg-green-100 text-green-700"
+                  title={rc.title}
+                  meta={rc.gr_no}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
       </div>
     </div>

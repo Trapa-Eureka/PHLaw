@@ -47,8 +47,8 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const query    = searchParams.get('q')?.trim()
   const category = searchParams.get('category') as LawCategory | null
-  const type     = searchParams.get('type')   // law | jurisprudence | all
-  const perPage  = Math.min(parseInt(searchParams.get('per_page') ?? '7'), 50)
+  const type     = searchParams.get('type')   // law | jurisprudence | lgu_ordinance | all
+  const perPage  = Math.min(parseInt(searchParams.get('per_page') ?? '7'), 200)
   const page     = Math.max(1, parseInt(searchParams.get('page') ?? '1'))
 
   if (!query || query.length < 2) {
@@ -165,7 +165,7 @@ export async function GET(request: NextRequest) {
 
     // ── 3. 행정규칙 검색 ──────────────────────────────────────
 
-    if (!type || type === 'all') {
+    if (!type || type === 'all' || type === 'admin_issuance') {
 
       // 3-A. 텍스트 검색
       const { data: issuancesText } = await supabase
@@ -209,7 +209,53 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // ── 4. RRF 병합 및 정렬 ───────────────────────────────────
+    // ── 4. 자치법규(LGU Ordinances) 검색 ─────────────────────
+
+    if (!type || type === 'all' || type === 'lgu_ordinance') {
+
+      // 4-A. 텍스트 검색
+      const { data: lguText } = await supabase
+        .from('lgu_ordinances')
+        .select('id, lgu_name, lgu_type, region, ordinance_no, title, date_enacted, source_url, markdown_content')
+        .or(`title.ilike.%${query}%,ordinance_no.ilike.%${query}%,lgu_name.ilike.%${query}%,markdown_content.ilike.%${query}%`)
+        .limit(Math.floor(TEXT_LIMIT / 2))
+
+      lguText?.forEach((item, rank) => {
+        resultMap.set(item.id, {
+          type: 'lgu_ordinance', id: item.id,
+          title: `[${item.lgu_name}] ${item.title}`,
+          ref_no: item.ordinance_no ?? undefined,
+          date: item.date_enacted ?? undefined,
+          snippet: extractSnippet(item.markdown_content, query),
+          source_url: item.source_url,
+        })
+        textRankings.push({ id: item.id, score: TEXT_LIMIT - rank })
+      })
+
+      // 4-B. 벡터 검색
+      if (embedding) {
+        const { data: lguVec } = await supabase.rpc('match_lgu_ordinances', {
+          query_embedding: `[${embedding.join(',')}]`,
+          match_count:     VECTOR_LIMIT,
+          match_threshold: 0.3,
+        })
+        lguVec?.forEach((item: { id: string; lgu_name: string; ordinance_no: string | null; title: string; date_enacted: string | null; source_url: string; markdown_content: string | null; similarity: number }) => {
+          if (!resultMap.has(item.id)) {
+            resultMap.set(item.id, {
+              type: 'lgu_ordinance', id: item.id,
+              title: `[${item.lgu_name}] ${item.title}`,
+              ref_no: item.ordinance_no ?? undefined,
+              date: item.date_enacted ?? undefined,
+              snippet: extractSnippet(item.markdown_content, query),
+              source_url: item.source_url,
+            })
+          }
+          vectorRankings.push({ id: item.id, score: item.similarity })
+        })
+      }
+    }
+
+    // ── 5. RRF 병합 및 정렬 ───────────────────────────────────
 
     let finalResults: SearchResult[]
 

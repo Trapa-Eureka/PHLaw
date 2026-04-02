@@ -19,6 +19,7 @@ const TYPE_LABEL: Record<string, string> = {
   law: "Law",
   jurisprudence: "Case",
   admin_issuance: "Issuance",
+  lgu_ordinance: "Ordinance",
 };
 
 const PAGE_SIZE = 5;
@@ -100,7 +101,7 @@ function UpdateItem({
   );
 }
 
-type CategoryFilter = "all" | "law" | "jurisprudence" | "admin_issuance";
+type CategoryFilter = "all" | "law" | "jurisprudence" | "admin_issuance" | "lgu_ordinance";
 type UpdateFilter = "all" | "new" | "updated";
 
 const CATEGORY_TABS: { value: CategoryFilter; label: string }[] = [
@@ -108,6 +109,7 @@ const CATEGORY_TABS: { value: CategoryFilter; label: string }[] = [
   { value: "law", label: "Law" },
   { value: "jurisprudence", label: "Case" },
   { value: "admin_issuance", label: "Issuance" },
+  { value: "lgu_ordinance", label: "Ordinance" },
 ];
 
 export default function UpdatesFeed() {

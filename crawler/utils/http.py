@@ -18,7 +18,7 @@ HEADERS = {
     ),
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
-    "Accept-Encoding": "gzip, deflate, br",
+    # Accept-Encoding은 httpx 내부에서 자동 처리 (수동 지정 시 brotli 미지원 서버에서 바이너리 반환됨)
     "Connection": "keep-alive",
     "Upgrade-Insecure-Requests": "1",
 }

@@ -2,6 +2,7 @@
  * 법령/판례 텍스트 정제 유틸리티
  *
  * 필리핀 판례(LawPhil)에서 HTML 스크레이핑 시 발생하는 각주 잔해 문자 제거.
+ * PDF 파싱 시 발생하는 폰트 인코딩 오류(쓰레기 문자 라인) 제거 포함.
  * 허용 문자: 출력 가능 ASCII + 줄바꿈/탭 + 필리핀어/스페인어 발음부호 (à á â ã ä å 등)
  */
 
@@ -22,11 +23,45 @@ const FOOTNOTE_LINE_RE = /^\s*\d{1,3}\s*$/gm
 // 3줄 이상 연속 빈 줄 → 2줄로 압축
 const EXCESS_BLANK_RE = /\n{3,}/g
 
+// PDF 폰트 인코딩 오류 감지용 고위험 문자 (필리핀 법령 본문에서 정상적으로 나타날 일 없음)
+const HIGH_SIGNAL_JUNK_RE = /[{}\$|\\]/
+
+/**
+ * PDF 파싱 시 폰트 인코딩 오류로 생성된 쓰레기 줄을 필터링.
+ *
+ * 규칙:
+ *  1. 길이 80자 미만 줄에서 고위험 문자({, }, $, |, \)가 1개 이상이고
+ *     알파벳/숫자 비율이 80% 미만이면 제거
+ *  2. 길이 80자 미만 줄에서 알파벳/숫자 비율이 45% 미만이면 제거
+ */
+function filterGarbageLines(text: string): string {
+  return text
+    .split('\n')
+    .filter(line => {
+      const t = line.trim()
+      if (!t) return true           // 빈 줄 유지 (간격 보존)
+      if (t.length > 80) return true // 긴 줄은 정상 텍스트로 간주
+
+      const alphaNum = (t.match(/[A-Za-z0-9\u00C0-\u024F]/g) ?? []).length
+      const ratio    = alphaNum / t.length
+
+      // 규칙 1: 고위험 문자 + 낮은 알파벳 비율
+      if (HIGH_SIGNAL_JUNK_RE.test(t) && ratio < 0.8) return false
+
+      // 규칙 2: 알파벳/숫자 비율이 매우 낮은 짧은 줄
+      if (ratio < 0.45) return false
+
+      return true
+    })
+    .join('\n')
+}
+
 export function cleanLegalText(text: string | null | undefined): string {
   if (!text) return ''
-  return text
-    .replace(JUNK_RE, '')                  // 각주 잔해 + 특수문자 제거
-    .replace(FOOTNOTE_LINE_RE, '')         // 각주 번호 단독 줄 제거
-    .replace(EXCESS_BLANK_RE, '\n\n')      // 과도한 빈 줄 정리
-    .trim()
+  return filterGarbageLines(
+    text
+      .replace(JUNK_RE, '')                  // 각주 잔해 + 특수문자 제거
+      .replace(FOOTNOTE_LINE_RE, '')         // 각주 번호 단독 줄 제거
+      .replace(EXCESS_BLANK_RE, '\n\n')      // 과도한 빈 줄 정리
+  ).trim()
 }

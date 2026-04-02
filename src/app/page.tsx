@@ -7,82 +7,109 @@ import SearchBar from '@/components/SearchBar'
 import SearchResultCard from '@/components/SearchResultCard'
 import UpdatesFeed from '@/components/UpdatesFeed'
 import Pagination from '@/components/Pagination'
+import { GitCompare } from 'lucide-react'
 import type { LawCategory, SearchResult } from '@/lib/supabase/types'
 
 const QUICK_SEARCHES = [
-  { label: 'Republic Acts', example: 'Republic Act', desc: 'RA series' },
-  { label: 'Executive Orders', example: 'Executive Order', desc: 'EO series' },
-  { label: 'Labor Code', example: 'labor standards', desc: 'PD 442' },
-  { label: 'Jurisprudence', example: 'G.R. No.', desc: 'Supreme Court' },
+  { label: 'Republic Acts',    example: 'Republic Act',       desc: 'RA series',             type: '' },
+  { label: 'Executive Orders', example: 'Executive Order',    desc: 'EO series',             type: '' },
+  { label: 'Labor Code',       example: 'labor standards',    desc: 'PD 442',                type: '' },
+  { label: 'Jurisprudence',    example: 'G.R. No.',           desc: 'Supreme Court',         type: '' },
+  { label: 'LGU Ordinances',   example: 'ordinance',          desc: 'City & Province laws',  type: 'lgu_ordinance' },
+  { label: 'BIR Regulations',  example: 'revenue regulation', desc: 'Tax issuances',         type: 'admin_issuance' },
 ]
 
 const PER_PAGE = 7
 
 function HomeContent() {
-  const router = useRouter()
+  const router      = useRouter()
   const searchParams = useSearchParams()
 
-  const urlQuery = searchParams.get('q') ?? ''
+  const urlQuery    = searchParams.get('q') ?? ''
   const urlCategory = (searchParams.get('category') ?? '') as LawCategory | ''
-  const urlPage = Math.max(1, parseInt(searchParams.get('page') ?? '1'))
+  const urlType     = searchParams.get('type') ?? ''
+  const urlPage     = Math.max(1, parseInt(searchParams.get('page') ?? '1'))
 
-  const [results, setResults] = useState<SearchResult[]>([])
-  const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(false)
-  const [searched, setSearched] = useState(false)
+  // 전체 결과를 한 번에 받아서 클라이언트에서 페이지네이션
+  // → Voyage AI 임베딩 성공/실패에 따른 total 불일치 방지
+  const [allResults, setAllResults]     = useState<SearchResult[]>([])
+  const [loading, setLoading]           = useState(false)
+  const [searched, setSearched]         = useState(false)
+  const [compareItems, setCompareItems] = useState<SearchResult[]>([])
 
-  const fetchResults = useCallback(async (query: string, category: LawCategory | '', page: number) => {
+  const fetchResults = useCallback(async (
+    query: string,
+    category: LawCategory | '',
+    type: string,
+  ) => {
     if (!query || query.length < 2) return
     setLoading(true)
     setSearched(true)
     try {
-      const params = new URLSearchParams({ q: query, per_page: String(PER_PAGE), page: String(page) })
+      // per_page=200 으로 한 번에 전체 수집 (API 최대치)
+      const params = new URLSearchParams({ q: query, per_page: '200', page: '1' })
       if (category) params.set('category', category)
-      const res = await fetch(`/api/search?${params}`)
+      if (type)     params.set('type', type)
+      const res  = await fetch(`/api/search?${params}`)
       const json = await res.json()
-      if (res.ok) {
-        setResults(json.results ?? [])
-        setTotal(json.total ?? 0)
-      } else {
-        setResults([])
-        setTotal(0)
-      }
+      setAllResults(res.ok ? (json.results ?? []) : [])
     } catch {
-      setResults([])
-      setTotal(0)
+      setAllResults([])
     } finally {
       setLoading(false)
     }
   }, [])
 
-  // Sync from URL (handles browser back/forward)
+  // query / category / type 변경 시에만 재검색 (page 변경은 클라이언트 처리)
   useEffect(() => {
     if (urlQuery) {
-      fetchResults(urlQuery, urlCategory, urlPage)
+      fetchResults(urlQuery, urlCategory, urlType)
     } else {
       setSearched(false)
-      setResults([])
-      setTotal(0)
+      setAllResults([])
     }
-  }, [urlQuery, urlCategory, urlPage, fetchResults])
+  }, [urlQuery, urlCategory, urlType, fetchResults])
 
-  const pushUrl = (query: string, category: LawCategory | '', page: number) => {
+  const pushUrl = (query: string, category: LawCategory | '', type: string, page: number) => {
     const params = new URLSearchParams({ q: query })
     if (category) params.set('category', category)
+    if (type)     params.set('type', type)
     if (page > 1) params.set('page', String(page))
     router.push(`/?${params}`)
   }
 
   const handleSearch = (query: string, category: LawCategory | '') => {
-    pushUrl(query, category, 1)
+    // type 필터는 검색어 변경 시 초기화 (이전 Quick Search type이 남아있는 버그 방지)
+    pushUrl(query, category, '', 1)
+  }
+
+  const handleSearchWithType = (query: string, type: string) => {
+    pushUrl(query, '', type, 1)
   }
 
   const handlePageChange = (page: number) => {
-    pushUrl(urlQuery, urlCategory, page)
+    pushUrl(urlQuery, urlCategory, urlType, page)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  const handleCompareToggle = (result: SearchResult) => {
+    setCompareItems(prev => {
+      if (prev.find(r => r.id === result.id)) return prev.filter(r => r.id !== result.id)
+      if (prev.length >= 2) return prev
+      return [...prev, result]
+    })
+  }
+
+  // 검색어가 바뀌면 비교 선택 초기화
+  useEffect(() => {
+    setCompareItems([])
+  }, [urlQuery])
+
+  // 클라이언트 페이지네이션
+  const total      = allResults.length
   const totalPages = Math.ceil(total / PER_PAGE)
+  const start      = (urlPage - 1) * PER_PAGE
+  const results    = allResults.slice(start, start + PER_PAGE)
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -103,14 +130,14 @@ function HomeContent() {
             <>
               <h2 className="text-3xl font-bold text-gray-900 mb-2">Search Philippine Law</h2>
               <p className="text-gray-500 mb-6 text-sm">
-                Constitutions · Republic Acts · Executive Orders · Jurisprudence · Administrative Issuances
+                Constitutions · Republic Acts · Executive Orders · Jurisprudence · Administrative Issuances · LGU Ordinances
               </p>
             </>
           )}
           <SearchBar onSearch={handleSearch} loading={loading} initialQuery={urlQuery} />
         </div>
 
-        {/* 검색 전: 퀵버튼 + 업데이트 피드 2단 레이아웃 */}
+        {/* 검색 전: 퀵버튼 + 업데이트 피드 */}
         {!searched && (
           <div className="flex flex-col lg:flex-row gap-6 mt-8">
             {/* 좌: 퀵 검색 카드 */}
@@ -120,7 +147,11 @@ function HomeContent() {
                 {QUICK_SEARCHES.map((item) => (
                   <button
                     key={item.label}
-                    onClick={() => handleSearch(item.example, '')}
+                    onClick={() =>
+                      item.type
+                        ? handleSearchWithType(item.example, item.type)
+                        : handleSearch(item.example, '')
+                    }
                     className="text-left p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all"
                   >
                     <p className="text-sm font-semibold text-gray-700">{item.label}</p>
@@ -148,14 +179,53 @@ function HomeContent() {
         {!loading && searched && (
           <div className="flex flex-col lg:flex-row gap-6">
             <div className="flex-1">
-              <p className="text-sm text-gray-500 mb-4">
-                {total > 0
-                  ? `${total} result${total !== 1 ? 's' : ''} for "${urlQuery}"${totalPages > 1 ? ` — page ${urlPage} of ${totalPages}` : ''}`
-                  : `No results found for "${urlQuery}"`}
-              </p>
+              {/* type 필터 배지 표시 */}
+              {urlType && (
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 rounded px-2 py-0.5 font-medium">
+                    {urlType === 'lgu_ordinance'  && 'LGU Ordinances only'}
+                    {urlType === 'admin_issuance' && 'Admin Issuances only'}
+                    {urlType === 'law'            && 'Laws only'}
+                    {urlType === 'jurisprudence'  && 'Cases only'}
+                  </span>
+                  <button
+                    onClick={() => handleSearchWithType(urlQuery, '')}
+                    className="text-xs text-gray-400 hover:text-gray-600 underline"
+                  >
+                    show all
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between mb-4">
+                <p className="text-sm text-gray-500">
+                  {total > 0
+                    ? `${total} result${total !== 1 ? 's' : ''} for "${urlQuery}"${totalPages > 1 ? ` — page ${urlPage} of ${totalPages}` : ''}`
+                    : `No results found for "${urlQuery}"`}
+                </p>
+                {compareItems.length === 2 && (
+                  <a
+                    href={`/compare?a=${compareItems[0].id}&type_a=${compareItems[0].type}&b=${compareItems[1].id}&type_b=${compareItems[1].type}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                  >
+                    <GitCompare className="w-3.5 h-3.5" />
+                    Compare Selected ↗
+                  </a>
+                )}
+                {compareItems.length === 1 && (
+                  <span className="text-xs text-gray-400">Select 1 more to compare</span>
+                )}
+              </div>
               <div className="flex flex-col gap-3">
                 {results.map((r) => (
-                  <SearchResultCard key={r.id} result={r} />
+                  <SearchResultCard
+                    key={r.id}
+                    result={r}
+                    compareChecked={compareItems.some(c => c.id === r.id)}
+                    onCompareToggle={() => handleCompareToggle(r)}
+                  />
                 ))}
               </div>
               {results.length === 0 && (

@@ -10,11 +10,29 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,   // 법령 본문에서만 사용 → 초기 preload 불필요
 });
+
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app'
 
 export const metadata: Metadata = {
   title: "PH-Law — Philippine Laws, Cases & Issuances",
-  description: "Search Philippine laws, executive orders, jurisprudence, and administrative issuances.",
+  description: "Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, administrative issuances, and LGU ordinances.",
+  metadataBase: new URL(BASE_URL),
+  openGraph: {
+    title: "PH-Law — Philippine Laws, Cases & Issuances",
+    description: "Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, administrative issuances, and LGU ordinances.",
+    url: BASE_URL,
+    siteName: "PH-Law",
+    locale: "en_PH",
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "PH-Law — Philippine Laws, Cases & Issuances",
+    description: "Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, administrative issuances, and LGU ordinances.",
+  },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({
