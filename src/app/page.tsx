@@ -128,7 +128,7 @@ function HomeContent() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* 헤더 */}
-      <header className="bg-white border-b border-gray-200 px-4 py-4">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 px-4 py-4">
         <div className="max-w-6xl mx-auto flex items-center gap-3">
           <Link href="/" className="hover:opacity-75 transition-opacity">
             <h1 className="text-xl font-bold text-gray-900 leading-tight">PH-Law</h1>
@@ -137,7 +137,7 @@ function HomeContent() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 py-8">
+      <main className="max-w-6xl mx-auto px-4 py-8 pt-32">
         {/* 검색창 */}
         <div className={`${!searched ? 'text-center mb-8' : 'mb-6'}`}>
           {!searched && (
@@ -164,7 +164,7 @@ function HomeContent() {
                     <button
                       key={item.label}
                       onClick={() => handleSearchByType(item.example, item.docType, item.category)}
-                      className="text-left p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all"
+                      className="text-left p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all cursor-pointer"
                     >
                       <p className="text-sm font-semibold text-gray-700">{item.label}</p>
                       <p className="text-xs text-gray-400 mt-0.5">{item.desc}</p>
@@ -285,7 +285,7 @@ function HomeContent() {
 function HomeSkeleton() {
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200 px-4 py-4">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 px-4 py-4">
         <div className="max-w-6xl mx-auto">
           <div className="text-xl font-bold text-gray-900 leading-tight">PH-Law</div>
           <div className="text-xs text-gray-500">Philippine Laws, Cases & Issuances</div>
