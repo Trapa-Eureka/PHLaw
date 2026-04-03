@@ -27,6 +27,12 @@ export default function Footer() {
             Terms of Use
           </Link>
           <Link
+            href="/privacy"
+            className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            Privacy Policy
+          </Link>
+          <Link
             href="/account"
             className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
           >

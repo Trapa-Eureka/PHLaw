@@ -53,8 +53,8 @@ const sections = [
     title: '9. Privacy and Data',
     subsections: [
       {
-        title: 'No User Accounts',
-        body: 'PH-Law does not require registration and does not collect names, email addresses, or other directly identifying personal information.',
+        title: 'User Accounts',
+        body: 'PH-Law requires registration to purchase legal form templates. We collect your email address, name (optional), and securely hashed password. Google OAuth sign-in is also supported. For full details, see our Privacy Policy.',
       },
       {
         title: 'Server Logs',
