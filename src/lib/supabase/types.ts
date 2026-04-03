@@ -74,6 +74,7 @@ export interface Jurisprudence {
   related_law_ids: string[] | null
   source_url: string
   markdown_content: string | null
+  raw_text: string | null
   embedding: number[] | null
   scraped_at: string | null
   created_at: string
