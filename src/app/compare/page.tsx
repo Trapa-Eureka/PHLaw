@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ArrowLeft, ExternalLink, Scale, FileText, Building2, MapPin } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
+import CompareSummaryPanel from '@/components/CompareSummaryPanel'
 
 // ─── 메타데이터 ─────────────────────────────────────────
 export const metadata = { title: 'Compare — PH-Law' }
@@ -199,20 +200,19 @@ export default async function ComparePage({
           )}
 
           <div className="bg-white border border-dashed border-gray-300 rounded-xl p-8 text-center">
-            <p className="text-sm text-gray-500 mb-4">
-              To compare, go to any law or case detail page and click the <strong>Compare</strong> button, or use the Compare feature from the search results page.
+            <p className="text-sm text-gray-500 mb-2">
+              Search for the second document. On its detail page, a <strong>"Select as Document B"</strong> button will appear automatically.
+            </p>
+            <p className="text-xs text-gray-400 mb-5">
+              Go to any law or case page — the Compare button will complete the pair.
             </p>
             <Link
-              href="/"
+              href={`/?compare_a=${a}&compare_type=${typeA}`}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gray-900 text-white text-sm font-medium hover:bg-gray-700 transition-colors"
             >
-              Search for a second document →
+              Search for second document →
             </Link>
           </div>
-
-          <p className="text-xs text-gray-400 mt-4 text-center">
-            Tip: Search for a law or case, check the compare checkbox on two results, then click "Compare Selected".
-          </p>
         </div>
       </div>
     )
@@ -241,6 +241,12 @@ export default async function ComparePage({
         </Link>
 
         <h1 className="text-xl font-bold text-gray-900 mb-6">Compare Documents</h1>
+
+        {/* AI 비교 요약 패널 */}
+        <CompareSummaryPanel
+          docA={{ title: docA.title, refNo: docA.refNo, type: docA.type, body: docA.body }}
+          docB={{ title: docB.title, refNo: docB.refNo, type: docB.type, body: docB.body }}
+        />
 
         {/* 두 패널 나란히 */}
         <div className="flex flex-col lg:flex-row gap-6">

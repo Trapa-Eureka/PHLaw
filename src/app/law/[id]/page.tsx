@@ -102,8 +102,15 @@ function RelatedCard({ href, label, labelColor, title, meta }: {
 
 type MatchedCase = { id: string; gr_no: string; title: string; date_promulgated: string | null; similarity: number }
 
-export default async function LawDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function LawDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ compare_a?: string; compare_type?: string }>
+}) {
   const { id } = await params
+  const { compare_a, compare_type } = await searchParams
   const supabase = createServiceClient()
 
   const [{ data: law, error }, { data: chunks }] = await Promise.all([
@@ -229,13 +236,23 @@ export default async function LawDetailPage({ params }: { params: Promise<{ id: 
               <ExternalLink className="w-4 h-4" />
               View Original Source
             </a>
-            <Link
-              href={`/compare?a=${id}&type_a=law`}
-              className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-blue-600 border border-gray-200 hover:border-blue-300 rounded-lg px-3 py-1.5 transition-all"
-            >
-              <GitCompare className="w-3.5 h-3.5" />
-              Compare
-            </Link>
+            {compare_a ? (
+              <Link
+                href={`/compare?a=${compare_a}&type_a=${compare_type ?? 'law'}&b=${id}&type_b=law`}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1.5 transition-all"
+              >
+                <GitCompare className="w-3.5 h-3.5" />
+                Select as Document B
+              </Link>
+            ) : (
+              <Link
+                href={`/compare?a=${id}&type_a=law`}
+                className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-blue-600 border border-gray-200 hover:border-blue-300 rounded-lg px-3 py-1.5 transition-all"
+              >
+                <GitCompare className="w-3.5 h-3.5" />
+                Compare
+              </Link>
+            )}
           </div>
         </div>
 

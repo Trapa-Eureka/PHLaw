@@ -38,6 +38,8 @@ function HomeContent() {
   const urlCategory = (searchParams.get('category') ?? '') as LawCategory | ''
   const urlType     = searchParams.get('type') ?? ''
   const urlPage     = Math.max(1, parseInt(searchParams.get('page') ?? '1'))
+  const compareA    = searchParams.get('compare_a') ?? ''
+  const compareAType = searchParams.get('compare_type') ?? 'law'
 
   // 전체 결과를 한 번에 받아서 클라이언트에서 페이지네이션
   // → Voyage AI 임베딩 성공/실패에 따른 total 불일치 방지
@@ -81,9 +83,11 @@ function HomeContent() {
 
   const pushUrl = (query: string, category: LawCategory | '', type: string, page: number) => {
     const params = new URLSearchParams({ q: query })
-    if (category) params.set('category', category)
-    if (type)     params.set('type', type)
-    if (page > 1) params.set('page', String(page))
+    if (category)   params.set('category', category)
+    if (type)       params.set('type', type)
+    if (page > 1)   params.set('page', String(page))
+    if (compareA)   params.set('compare_a', compareA)
+    if (compareAType && compareA) params.set('compare_type', compareAType)
     router.push(`/?${params}`)
   }
 
@@ -138,9 +142,20 @@ function HomeContent() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-8 pt-32">
+        {/* Compare 모드 배너 */}
+        {compareA && (
+          <div className="mb-4 flex items-center justify-between gap-3 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5">
+            <div className="flex items-center gap-2">
+              <GitCompare className="w-4 h-4 text-blue-600 shrink-0" />
+              <span className="text-sm text-blue-800 font-medium">Compare mode — search for a second document and click its title to select it.</span>
+            </div>
+            <Link href="/" className="text-xs text-blue-500 hover:text-blue-700 underline shrink-0">Cancel</Link>
+          </div>
+        )}
+
         {/* 검색창 */}
         <div className={`${!searched ? 'text-center mb-8' : 'mb-6'}`}>
-          {!searched && (
+          {!searched && !compareA && (
             <>
               <h2 className="text-3xl font-bold text-gray-900 mb-2">Search Philippine Law</h2>
               <p className="text-gray-500 mb-6 text-sm">
@@ -288,6 +303,8 @@ function HomeContent() {
                     result={r}
                     compareChecked={compareItems.some(c => c.id === r.id)}
                     onCompareToggle={() => handleCompareToggle(r)}
+                    compareA={compareA || undefined}
+                    compareAType={compareAType || undefined}
                   />
                 ))}
               </div>

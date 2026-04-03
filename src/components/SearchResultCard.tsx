@@ -16,23 +16,28 @@ interface SearchResultCardProps {
   result: SearchResult
   compareChecked?: boolean
   onCompareToggle?: () => void
+  compareA?: string
+  compareAType?: string
 }
 
-function detailHref(result: SearchResult): string | null {
-  if (result.type === 'law')            return `/law/${result.id}`
-  if (result.type === 'jurisprudence')  return `/case/${result.id}`
-  if (result.type === 'lgu_ordinance')  return `/ordinance/${result.id}`
-  if (result.type === 'admin_issuance') return `/issuance/${result.id}`
-  return null
+function detailHref(result: SearchResult, compareA?: string, compareAType?: string): string | null {
+  let base: string | null = null
+  if (result.type === 'law')            base = `/law/${result.id}`
+  else if (result.type === 'jurisprudence')  base = `/case/${result.id}`
+  else if (result.type === 'lgu_ordinance')  base = `/ordinance/${result.id}`
+  else if (result.type === 'admin_issuance') base = `/issuance/${result.id}`
+  if (!base) return null
+  if (compareA) return `${base}?compare_a=${compareA}&compare_type=${compareAType ?? 'law'}`
+  return base
 }
 
-export default function SearchResultCard({ result, compareChecked, onCompareToggle }: SearchResultCardProps) {
+export default function SearchResultCard({ result, compareChecked, onCompareToggle, compareA, compareAType }: SearchResultCardProps) {
   const [open, setOpen]   = useState(false)
   const config            = TYPE_CONFIG[result.type]
   const Icon              = config.icon
   const hasSnippet        = !!result.snippet
-  const href              = detailHref(result)
-  const showCompare       = onCompareToggle !== undefined
+  const href              = detailHref(result, compareA, compareAType)
+  const showCompare       = onCompareToggle !== undefined && !compareA
 
   return (
     <div className={`border rounded-lg bg-white hover:border-blue-300 transition-colors ${compareChecked ? 'border-blue-400 ring-1 ring-blue-300' : 'border-gray-200'}`}>
