@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ExternalLink, ArrowLeft, FileText, Calendar, Globe, AlertTriangle, History } from 'lucide-react'
+import { ExternalLink, ArrowLeft, FileText, Calendar, Globe, AlertTriangle, History, GitCompare, Lightbulb } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
+import { extractLawSummary } from '@/lib/extractSummary'
 import type { Law, LawChunk } from '@/lib/supabase/types'
 
 // ─── 메타데이터 ────────────────────────────────────────
@@ -136,6 +137,9 @@ export default async function LawDetailPage({ params }: { params: Promise<{ id: 
   // ── 개정 이력 ────────────────────────────────────
   const hasHistory = (l.amended_by?.length ?? 0) > 0 || !!l.repealed_by
 
+  // ── TL;DR 요약 ────────────────────────────────────
+  const tldr = extractLawSummary(l.raw_text ?? l.markdown_content)
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-8">
@@ -214,8 +218,8 @@ export default async function LawDetailPage({ params }: { params: Promise<{ id: 
             </span>
           </div>
 
-          {/* 원문 링크 */}
-          <div className="mt-4 pt-4 border-t border-gray-100">
+          {/* Compare 버튼 */}
+          <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
             <a
               href={l.source_url}
               target="_blank"
@@ -225,10 +229,26 @@ export default async function LawDetailPage({ params }: { params: Promise<{ id: 
               <ExternalLink className="w-4 h-4" />
               View Original Source
             </a>
+            <Link
+              href={`/compare?a=${id}&type_a=law`}
+              className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-blue-600 border border-gray-200 hover:border-blue-300 rounded-lg px-3 py-1.5 transition-all"
+            >
+              <GitCompare className="w-3.5 h-3.5" />
+              Compare
+            </Link>
           </div>
-
-          {/* AI 요약 — 추후 무료 API 키(Gemini/Groq) 설정 후 SummarizeButton 복원 */}
         </div>
+
+        {/* TL;DR 요약 카드 */}
+        {tldr && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 mb-6 flex items-start gap-3">
+            <Lightbulb className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-blue-700 mb-1 uppercase tracking-wide">TL;DR — Key Purpose</p>
+              <p className="text-sm text-blue-900 leading-relaxed">{tldr}</p>
+            </div>
+          </div>
+        )}
 
         {/* 개정 이력 */}
         {hasHistory && (

@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ExternalLink, ArrowLeft, FileText, Calendar, User, Scale } from 'lucide-react'
+import { ExternalLink, ArrowLeft, FileText, Calendar, User, Scale, Lightbulb, GitCompare } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
+import { extractCaseRuling } from '@/lib/extractSummary'
 import type { Jurisprudence } from '@/lib/supabase/types'
 
 // ─── 메타데이터 ────────────────────────────────────────
@@ -81,6 +82,7 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
 
   const c = data as Jurisprudence
   const hasStructured = c.facts || c.issues || c.ruling || c.ratio
+  const tldr = extractCaseRuling(c.ruling ?? c.raw_text)
   const citedLaws     = c.cited_laws ?? []
   const emb           = toEmbStr(c.embedding)
 
@@ -200,8 +202,8 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
             </div>
           )}
 
-          {/* 원문 링크 */}
-          <div className="mt-4 pt-4 border-t border-gray-100">
+          {/* 원문 링크 + Compare 버튼 */}
+          <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
             <a
               href={c.source_url}
               target="_blank"
@@ -211,10 +213,26 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
               <ExternalLink className="w-4 h-4" />
               View Original Source
             </a>
+            <Link
+              href={`/compare?a=${id}&type_a=jurisprudence`}
+              className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-blue-600 border border-gray-200 hover:border-blue-300 rounded-lg px-3 py-1.5 transition-all"
+            >
+              <GitCompare className="w-3.5 h-3.5" />
+              Compare
+            </Link>
           </div>
-
-          {/* AI 요약 — 추후 무료 API 키(Gemini/Groq) 설정 후 SummarizeButton 복원 */}
         </div>
+
+        {/* TL;DR 판결 요약 카드 */}
+        {tldr && (
+          <div className="bg-green-50 border border-green-200 rounded-xl px-5 py-4 mb-6 flex items-start gap-3">
+            <Lightbulb className="w-4 h-4 text-green-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-green-700 mb-1 uppercase tracking-wide">TL;DR — Ruling</p>
+              <p className="text-sm text-green-900 leading-relaxed">{tldr}</p>
+            </div>
+          </div>
+        )}
 
         {/* 본문 */}
         <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">

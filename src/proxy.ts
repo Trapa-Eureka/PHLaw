@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { createServerClient } from '@supabase/ssr'
 
 // ─────────────────────────────────────────────
 // 1. 공격 패턴 정의
@@ -10,8 +11,8 @@ const MALICIOUS_PATHS = [
   '/.env', '/.env.local', '/.env.production', '/.env.backup',
   '/config.php', '/config.yml', '/config.json', '/.git/config',
   '/composer.json', '/package.json.bak',
-  // 관리자 경로
-  '/admin', '/administrator', '/wp-admin', '/wp-login.php',
+  // 관리자 경로 (외부 CMS/DB 툴만 차단, /admin은 자체 어드민 페이지이므로 제외)
+  '/administrator', '/wp-admin', '/wp-login.php',
   '/phpmyadmin', '/pma', '/adminer', '/dbadmin',
   // CMS / 프레임워크 탐지
   '/wp-content', '/wp-includes', '/xmlrpc.php',
@@ -142,6 +143,39 @@ export async function proxy(request: NextRequest) {
     /\.\w+$/.test(pathname)
   ) {
     return NextResponse.next()
+  }
+
+  // ── /account 인증 보호 ───────────────────────────────
+  if (pathname.startsWith('/account')) {
+    let proxyResponse = NextResponse.next({ request })
+
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() { return request.cookies.getAll() },
+          setAll(cookiesToSet) {
+            cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+            proxyResponse = NextResponse.next({ request })
+            cookiesToSet.forEach(({ name, value, options }) =>
+              proxyResponse.cookies.set(name, value, options)
+            )
+          },
+        },
+      }
+    )
+
+    const { data: { user } } = await supabase.auth.getUser()
+
+    if (!user) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      url.searchParams.set('next', pathname + search)
+      return NextResponse.redirect(url)
+    }
+
+    return proxyResponse
   }
 
   const userAgent = request.headers.get('user-agent') ?? ''

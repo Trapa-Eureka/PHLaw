@@ -170,9 +170,56 @@ export default async function ComparePage({
   const typeA = VALID_TYPES.includes(type_a as DocType) ? (type_a as DocType) : 'law'
   const typeB = VALID_TYPES.includes(type_b as DocType) ? (type_b as DocType) : 'law'
 
+  const supabase = createServiceClient()
+
+  // a만 있고 b가 없는 경우 — "두 번째 문서 선택" 안내 페이지
+  if (a && !b) {
+    const docA = await fetchDoc(supabase, a, typeA)
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className="max-w-4xl mx-auto px-4 py-8">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-blue-600 mb-6 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to Search
+          </Link>
+
+          <h1 className="text-xl font-bold text-gray-900 mb-2">Compare Documents</h1>
+          <p className="text-sm text-gray-500 mb-8">Select a second document to compare with.</p>
+
+          {/* 선택된 첫 번째 문서 */}
+          {docA && (
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6">
+              <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide mb-1">Document A (selected)</p>
+              <p className="text-sm font-semibold text-blue-900">{docA.title}</p>
+              {docA.refNo && <p className="text-xs text-blue-600 font-mono mt-0.5">{docA.refNo}</p>}
+            </div>
+          )}
+
+          <div className="bg-white border border-dashed border-gray-300 rounded-xl p-8 text-center">
+            <p className="text-sm text-gray-500 mb-4">
+              To compare, go to any law or case detail page and click the <strong>Compare</strong> button, or use the Compare feature from the search results page.
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gray-900 text-white text-sm font-medium hover:bg-gray-700 transition-colors"
+            >
+              Search for a second document →
+            </Link>
+          </div>
+
+          <p className="text-xs text-gray-400 mt-4 text-center">
+            Tip: Search for a law or case, check the compare checkbox on two results, then click "Compare Selected".
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   if (!a || !b) notFound()
 
-  const supabase = createServiceClient()
   const [docA, docB] = await Promise.all([
     fetchDoc(supabase, a, typeA),
     fetchDoc(supabase, b, typeB),

@@ -9,6 +9,12 @@ export default function Footer() {
         </p>
         <div className="flex items-center gap-5">
           <Link
+            href="/forms"
+            className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            Legal Forms
+          </Link>
+          <Link
             href="/how-to-use"
             className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
           >
@@ -19,6 +25,12 @@ export default function Footer() {
             className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
           >
             Terms of Use
+          </Link>
+          <Link
+            href="/account"
+            className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            My Account
           </Link>
           <Link
             href="/contact"

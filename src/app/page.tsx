@@ -173,6 +173,36 @@ function HomeContent() {
                 </div>
               </div>
 
+              {/* Ask AI */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">AI Legal Assistant</p>
+                <Link
+                  href="/ask"
+                  className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-white hover:border-amber-300 hover:shadow-sm transition-all group"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-gray-700 group-hover:text-amber-700 transition-colors">💡 Ask AI</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Ask questions about Philippine law in plain English</p>
+                  </div>
+                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium shrink-0">Beta</span>
+                </Link>
+              </div>
+
+              {/* Legal Forms */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Legal Forms</p>
+                <Link
+                  href="/forms"
+                  className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all group"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">📄 Document Templates</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Lease, SPA, Contracts, Demand Letters — from ₱149</p>
+                  </div>
+                  <span className="text-xs text-blue-500 font-medium shrink-0">View all →</span>
+                </Link>
+              </div>
+
               {/* By Topic — 큐레이션된 전용 토픽 페이지로 이동 */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">By Topic</p>
