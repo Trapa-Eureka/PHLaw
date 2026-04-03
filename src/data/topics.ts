@@ -73,7 +73,7 @@ export const TOPICS: TopicConfig[] = [
         lawphilUrl:   'https://www.chanrobles.com/civilcodeofthephilippines.htm',
       },
     ],
-    jurisQuery: 'civil code obligations contracts property family succession',
+    jurisQuery: 'obligations contracts damages breach liability civil action annulment marriage',
   },
 
   {
@@ -229,7 +229,7 @@ export const TOPICS: TopicConfig[] = [
         lawphilUrl:   'https://lawphil.net/statutes/repacts/ra1995/ra_7919_1995.html',
       },
     ],
-    jurisQuery: 'immigration alien visa deportation residence entry stay',
+    jurisQuery: 'alien deportation immigration bureau visa overstaying foreign national citizenship',
   },
 
   {
@@ -333,7 +333,7 @@ export const TOPICS: TopicConfig[] = [
         lawphilUrl:   'https://lawphil.net/statutes/repacts/ra2021/ra_11595_2021.html',
       },
     ],
-    jurisQuery: 'foreign investment corporation SEC ownership nationality restriction',
+    jurisQuery: 'corporation SEC registration foreign equity stockholder board directors business permit',
   },
 ]
 

@@ -71,7 +71,7 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
       const { data } = await supabase.rpc('match_jurisprudence', {
         query_embedding: `[${emb.join(',')}]`,
         match_count:     8,
-        match_threshold: 0.45,
+        match_threshold: 0.15,
       })
       relatedCases = ((data ?? []) as MatchedCase[]).slice(0, 6)
     }
