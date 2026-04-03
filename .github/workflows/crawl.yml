@@ -2,13 +2,20 @@ name: PH-Law Crawler
 
 on:
   schedule:
-    # 매일 오전 2시 UTC = 필리핀 시간 오전 10시
-    # --update 모드로 최신 항목만 빠르게 확인
+    # 매일 오전 2시 UTC — SC E-Library + LawPhil --update (최신 항목)
     - cron: '0 2 * * *'
 
-    # 매주 일요일 오전 3시 UTC = 필리핀 시간 오전 11시
-    # 전체 재수집 (변경된 항목 포함 전체 점검)
+    # 매주 일요일 오전 3시 UTC — LawPhil full crawl (RA/EO/Admin/LGU)
     - cron: '0 3 * * 0'
+
+    # 매주 월요일 오전 4시 UTC — SC E-Library 확장 수집 (직전 3개월)
+    - cron: '0 4 * * 1'
+
+    # 매월 1일 오전 5시 UTC — targeted (By Topic 핵심 법령 27개)
+    - cron: '0 5 1 * *'
+
+    # 매주 수요일 오전 4시 UTC — Chan Robles (Civil Code / RPC / CA 613)
+    - cron: '0 4 * * 3'
 
   workflow_dispatch:
     inputs:
@@ -18,15 +25,35 @@ on:
         default: 'update'
         type: choice
         options:
-          - update      # 최신 항목만 빠르게
-          - full        # 전체 수집
-          - test        # 소량 테스트
+          - update        # 최신 항목만 빠르게
+          - full          # 전체 수집
+          - test          # 소량 테스트
       category:
-        description: 'Category (all / ra-only / eo-only / juris-only / admin-only / lgu-only)'
+        description: 'Category'
         required: false
         default: 'all'
+        type: choice
+      year_from:
+        description: 'SC E-Library 역사 수집 시작 연도 (juris-only 시 사용, 예: 1996)'
+        required: false
+        default: ''
+      year_to:
+        description: 'SC E-Library 역사 수집 종료 연도 (juris-only 시 사용, 예: 2010)'
+        required: false
+        default: ''
+        options:
+          - all
+          - ra-only
+          - eo-only
+          - juris-only        # SC E-Library (기본)
+          - juris-lawphil     # LawPhil 레거시
+          - admin-only
+          - lgu-only
+          - targeted          # By Topic 핵심 법령 27개
+          - chanrobles        # Civil Code / RPC / CA 613
 
 jobs:
+  # ── 메인 크롤 (RA / EO / 판례 / 행정규칙 / LGU) ──────────────────────
   crawl:
     runs-on: ubuntu-latest
     defaults:
@@ -47,6 +74,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Install Playwright chromium (LGU spider용)
+        run: playwright install chromium --with-deps 2>/dev/null || true
+
       - name: Create .env
         run: |
           cat > .env << EOF
@@ -59,34 +89,54 @@ jobs:
       - name: Determine run args
         id: args
         run: |
-          # 스케줄 트리거 판단
           EVENT="${{ github.event_name }}"
           CRON="${{ github.event.schedule }}"
 
           if [ "$EVENT" = "schedule" ]; then
-            if [ "$CRON" = "0 3 * * 0" ]; then
-              # 주간 전체 수집 (일요일)
-              echo "flags=" >> $GITHUB_OUTPUT
-            else
-              # 일일 업데이트
-              echo "flags=--update" >> $GITHUB_OUTPUT
-            fi
+            case "$CRON" in
+              "0 3 * * 0")
+                # 주간 전체 수집 (일요일) — RA/EO/Admin/LGU
+                echo "flags=" >> $GITHUB_OUTPUT
+                ;;
+              "0 4 * * 1")
+                # 월요일 SC E-Library 확장 수집은 별도 job에서 처리
+                echo "flags=--skip" >> $GITHUB_OUTPUT
+                ;;
+              "0 5 1 * *")
+                # 매월 1일 targeted — 별도 job
+                echo "flags=--skip" >> $GITHUB_OUTPUT
+                ;;
+              "0 4 * * 3")
+                # 수요일 chanrobles — 별도 job
+                echo "flags=--skip" >> $GITHUB_OUTPUT
+                ;;
+              *)
+                # 매일 --update (기본)
+                echo "flags=--update" >> $GITHUB_OUTPUT
+                ;;
+            esac
           else
             # 수동 실행
             MODE="${{ github.event.inputs.mode }}"
             CAT="${{ github.event.inputs.category }}"
             FLAGS=""
-            [ "$MODE"  = "update" ] && FLAGS="--update"
-            [ "$MODE"  = "test"   ] && FLAGS="--test"
-            [ "$CAT"   = "ra-only"    ] && FLAGS="$FLAGS --ra-only"
-            [ "$CAT"   = "eo-only"    ] && FLAGS="$FLAGS --eo-only"
-            [ "$CAT"   = "juris-only" ] && FLAGS="$FLAGS --juris-only"
-            [ "$CAT"   = "admin-only" ] && FLAGS="$FLAGS --admin-only"
-            [ "$CAT"   = "lgu-only"   ] && FLAGS="$FLAGS --lgu-only"
+            [ "$MODE" = "update" ] && FLAGS="--update"
+            [ "$MODE" = "test"   ] && FLAGS="--test"
+            case "$CAT" in
+              ra-only)       FLAGS="$FLAGS --ra-only" ;;
+              eo-only)       FLAGS="$FLAGS --eo-only" ;;
+              juris-only)    FLAGS="$FLAGS --juris-only" ;;
+              juris-lawphil) FLAGS="$FLAGS --juris-lawphil" ;;
+              admin-only)    FLAGS="$FLAGS --admin-only" ;;
+              lgu-only)      FLAGS="$FLAGS --lgu-only" ;;
+              targeted)      FLAGS="$FLAGS --targeted" ;;
+              chanrobles)    FLAGS="$FLAGS --chanrobles" ;;
+            esac
             echo "flags=$FLAGS" >> $GITHUB_OUTPUT
           fi
 
       - name: Run crawler
+        if: steps.args.outputs.flags != '--skip'
         run: python run_all.py ${{ steps.args.outputs.flags }}
 
       - name: Upload log
@@ -94,5 +144,119 @@ jobs:
         uses: actions/upload-artifact@v4.6.2
         with:
           name: crawler-log-${{ github.run_id }}
+          path: crawler/crawler.log
+          retention-days: 7
+
+  # ── SC E-Library 전용 잡 (월요일 확장 수집) ──────────────────────────
+  crawl-sc-elibrary:
+    if: github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crawler
+
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: crawler/requirements.txt
+
+      - run: pip install -r requirements.txt
+
+      - name: Create .env
+        run: |
+          cat > .env << EOF
+          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VOYAGE_API_KEY=${{ secrets.VOYAGE_API_KEY }}
+          INGEST_API_KEY=${{ secrets.INGEST_API_KEY }}
+          EOF
+
+      - name: Run SC E-Library crawl
+        run: python run_all.py --juris-only
+
+      - uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: sc-elibrary-log-${{ github.run_id }}
+          path: crawler/crawler.log
+          retention-days: 7
+
+  # ── Targeted 잡 (매월 1일 — By Topic 핵심 법령) ──────────────────────
+  crawl-targeted:
+    if: github.event_name == 'schedule' && github.event.schedule == '0 5 1 * *'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crawler
+
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: crawler/requirements.txt
+
+      - run: pip install -r requirements.txt
+
+      - name: Create .env
+        run: |
+          cat > .env << EOF
+          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VOYAGE_API_KEY=${{ secrets.VOYAGE_API_KEY }}
+          INGEST_API_KEY=${{ secrets.INGEST_API_KEY }}
+          EOF
+
+      - name: Run targeted crawl
+        run: python run_all.py --targeted
+
+      - uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: targeted-log-${{ github.run_id }}
+          path: crawler/crawler.log
+          retention-days: 7
+
+  # ── Chan Robles 잡 (매주 수요일) ─────────────────────────────────────
+  crawl-chanrobles:
+    if: github.event_name == 'schedule' && github.event.schedule == '0 4 * * 3'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crawler
+
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: crawler/requirements.txt
+
+      - run: pip install -r requirements.txt
+
+      - name: Create .env
+        run: |
+          cat > .env << EOF
+          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VOYAGE_API_KEY=${{ secrets.VOYAGE_API_KEY }}
+          INGEST_API_KEY=${{ secrets.INGEST_API_KEY }}
+          EOF
+
+      - name: Run Chan Robles crawl
+        run: python run_all.py --chanrobles
+
+      - uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: chanrobles-log-${{ github.run_id }}
           path: crawler/crawler.log
           retention-days: 7

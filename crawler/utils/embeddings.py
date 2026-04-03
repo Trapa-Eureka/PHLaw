@@ -1,20 +1,27 @@
-"""Voyage AI 임베딩 유틸리티 — REST API 직접 호출 (Python 3.9 호환)"""
+"""Voyage AI 임베딩 유틸리티 — REST API 직접 호출 (Python 3.9 호환)
+429 rate limit 시 exponential backoff 재시도 (최대 5회)
+"""
 
 import logging
 import os
+import time
 from typing import Optional
 
 import httpx
 from dotenv import load_dotenv
 
-load_dotenv()  # 모듈 임포트 시점에 .env 로드 (os.getenv 전에 반드시 실행)
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
 VOYAGE_API_KEY = os.getenv("VOYAGE_API_KEY", "")
-MODEL = "voyage-law-2"
+MODEL      = "voyage-law-2"
 BATCH_SIZE = 128
-API_URL = "https://api.voyageai.com/v1/embeddings"
+API_URL    = "https://api.voyageai.com/v1/embeddings"
+
+# 429 재시도 설정
+MAX_RETRIES      = 5
+RETRY_BASE_DELAY = 4.0   # 초 (4 → 8 → 16 → 32 → 64)
 
 
 def _get_headers() -> dict:
@@ -24,6 +31,41 @@ def _get_headers() -> dict:
         "Authorization": f"Bearer {VOYAGE_API_KEY}",
         "Content-Type": "application/json",
     }
+
+
+def _post_with_retry(payload: dict) -> dict:
+    """429 발생 시 exponential backoff 재시도"""
+    last_exc: Optional[Exception] = None
+    for attempt in range(MAX_RETRIES):
+        try:
+            response = httpx.post(
+                API_URL,
+                headers=_get_headers(),
+                json=payload,
+                timeout=30,
+            )
+            if response.status_code == 429:
+                delay = RETRY_BASE_DELAY * (2 ** attempt)
+                logger.warning(
+                    f"Voyage AI 429 rate limit — {delay:.0f}초 후 재시도 "
+                    f"({attempt + 1}/{MAX_RETRIES})"
+                )
+                time.sleep(delay)
+                continue
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 429:
+                delay = RETRY_BASE_DELAY * (2 ** attempt)
+                logger.warning(
+                    f"Voyage AI 429 rate limit — {delay:.0f}초 후 재시도 "
+                    f"({attempt + 1}/{MAX_RETRIES})"
+                )
+                time.sleep(delay)
+                last_exc = e
+                continue
+            raise
+    raise last_exc or RuntimeError("Voyage AI 최대 재시도 초과")
 
 
 def embed_texts(texts: list, input_type: str = "document") -> list:
@@ -42,14 +84,9 @@ def embed_texts(texts: list, input_type: str = "document") -> list:
     for i in range(0, len(texts), BATCH_SIZE):
         batch = texts[i: i + BATCH_SIZE]
         try:
-            response = httpx.post(
-                API_URL,
-                headers=_get_headers(),
-                json={"input": batch, "model": MODEL, "input_type": input_type},
-                timeout=30,
+            data = _post_with_retry(
+                {"input": batch, "model": MODEL, "input_type": input_type}
             )
-            response.raise_for_status()
-            data = response.json()
             batch_embeddings = [item["embedding"] for item in data["data"]]
             all_embeddings.extend(batch_embeddings)
             logger.info(f"Embedded batch {i // BATCH_SIZE + 1}: {len(batch)} texts")
@@ -64,7 +101,13 @@ def embed_texts(texts: list, input_type: str = "document") -> list:
 def embed_single(text: str, input_type: str = "document") -> Optional[list]:
     """단일 텍스트 임베딩"""
     results = embed_texts([text], input_type=input_type)
-    return results[0] if results else None
+    if not results:
+        return None
+    emb = results[0]
+    # 빈 벡터(0.0만) 반환 시 None 처리 — DB에 의미없는 벡터 저장 방지
+    if all(v == 0.0 for v in emb):
+        return None
+    return emb
 
 
 def embed_query(query: str) -> Optional[list]:

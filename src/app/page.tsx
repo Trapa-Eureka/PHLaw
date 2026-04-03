@@ -9,14 +9,23 @@ import UpdatesFeed from '@/components/UpdatesFeed'
 import Pagination from '@/components/Pagination'
 import { GitCompare } from 'lucide-react'
 import type { LawCategory, SearchResult } from '@/lib/supabase/types'
+import { TOPICS } from '@/data/topics'
 
-const QUICK_SEARCHES = [
-  { label: 'Republic Acts',    example: 'Republic Act',       desc: 'RA series',             type: '' },
-  { label: 'Executive Orders', example: 'Executive Order',    desc: 'EO series',             type: '' },
-  { label: 'Labor Code',       example: 'labor standards',    desc: 'PD 442',                type: '' },
-  { label: 'Jurisprudence',    example: 'G.R. No.',           desc: 'Supreme Court',         type: '' },
-  { label: 'LGU Ordinances',   example: 'ordinance',          desc: 'City & Province laws',  type: 'lgu_ordinance' },
-  { label: 'BIR Regulations',  example: 'revenue regulation', desc: 'Tax issuances',         type: 'admin_issuance' },
+// By Type: docType + category 조합으로 정확한 문서 유형만 반환
+const QUICK_SEARCHES: {
+  label: string
+  example: string
+  desc: string
+  docType: string
+  category: LawCategory | ''
+}[] = [
+  { label: 'Republic Acts',    example: 'Republic Act',       desc: 'RA series',            docType: 'law',            category: 'republic_act'     },
+  { label: 'Executive Orders', example: 'Executive Order',    desc: 'EO series',            docType: 'law',            category: 'executive_order'  },
+  { label: 'Presidential Decrees', example: 'Presidential Decree', desc: 'PD series',        docType: 'law',            category: 'presidential_decree' },
+  { label: 'Jurisprudence',    example: 'ruling doctrine',    desc: 'Supreme Court',        docType: 'jurisprudence',  category: ''                 },
+  { label: 'LGU Ordinances',   example: 'city ordinance',     desc: 'City & Province laws', docType: 'lgu_ordinance',  category: ''                 },
+  { label: 'BIR Regulations',  example: 'revenue regulation', desc: 'Tax issuances',        docType: 'admin_issuance', category: ''                 },
+  { label: 'Commonwealth Acts', example: 'Commonwealth Act',  desc: 'CA series (pre-1946)', docType: 'law',            category: 'commonwealth_act' },
 ]
 
 const PER_PAGE = 7
@@ -87,6 +96,11 @@ function HomeContent() {
     pushUrl(query, '', type, 1)
   }
 
+  // By Type 전용: docType(=type) + category 동시 필터 → 정확한 문서 유형만 반환
+  const handleSearchByType = (example: string, docType: string, category: LawCategory | '') => {
+    pushUrl(example, category, docType, 1)
+  }
+
   const handlePageChange = (page: number) => {
     pushUrl(urlQuery, urlCategory, urlType, page)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -141,23 +155,42 @@ function HomeContent() {
         {!searched && (
           <div className="flex flex-col lg:flex-row gap-6 mt-8">
             {/* 좌: 퀵 검색 카드 */}
-            <div className="flex-1">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Quick Search</p>
-              <div className="grid grid-cols-2 gap-3">
-                {QUICK_SEARCHES.map((item) => (
-                  <button
-                    key={item.label}
-                    onClick={() =>
-                      item.type
-                        ? handleSearchWithType(item.example, item.type)
-                        : handleSearch(item.example, '')
-                    }
-                    className="text-left p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all"
-                  >
-                    <p className="text-sm font-semibold text-gray-700">{item.label}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">{item.desc}</p>
-                  </button>
-                ))}
+            <div className="flex-1 space-y-5">
+              {/* By Type — category + docType 필터로 정확한 유형만 반환 */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">By Type</p>
+                <div className="grid grid-cols-2 gap-3">
+                  {QUICK_SEARCHES.map((item) => (
+                    <button
+                      key={item.label}
+                      onClick={() => handleSearchByType(item.example, item.docType, item.category)}
+                      className="text-left p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all"
+                    >
+                      <p className="text-sm font-semibold text-gray-700">{item.label}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">{item.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* By Topic — 큐레이션된 전용 토픽 페이지로 이동 */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">By Topic</p>
+                <div className="grid grid-cols-2 gap-3">
+                  {TOPICS.map((topic) => (
+                    <Link
+                      key={topic.slug}
+                      href={`/topic/${topic.slug}`}
+                      className="text-left p-3 border border-gray-200 rounded-lg bg-white hover:border-purple-300 hover:shadow-sm transition-all"
+                    >
+                      <p className="text-sm font-semibold text-gray-700">
+                        <span className="mr-1.5">{topic.emoji}</span>
+                        {topic.label}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5 line-clamp-1">{topic.description}</p>
+                    </Link>
+                  ))}
+                </div>
               </div>
             </div>
 
