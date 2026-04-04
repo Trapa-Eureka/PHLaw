@@ -12,7 +12,7 @@ export default function ShareButtons({ url, title }: Props) {
   const [copied, setCopied] = useState(false)
 
   const shareTitle = `${title} — PH-Law`
-  const appId      = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID
+  const appId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID
 
   const fbWebUrl = appId
     ? `https://www.facebook.com/dialog/share?app_id=${appId}&href=${encodeURIComponent(url)}&display=touch`
@@ -21,21 +21,34 @@ export default function ShareButtons({ url, title }: Props) {
   const twUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareTitle)}&url=${encodeURIComponent(url)}`
 
   function handleFacebook() {
-    const ua = navigator.userAgent
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
-    if (/Android/i.test(ua) && appId) {
-      // Android: Intent URL → FB 앱 직접 실행, 미설치 시 브라우저 폴백
-      const intentUrl =
-        `intent://www.facebook.com/dialog/share` +
-        `?app_id=${appId}&href=${encodeURIComponent(url)}` +
-        `#Intent;scheme=https;package=com.facebook.katana` +
-        `;fallbackUrl=${encodeURIComponent(fbWebUrl)};end`
-      window.location.href = intentUrl
-    } else {
-      // iOS: Universal Links가 FB 앱 자동 처리
-      // Desktop: 브라우저에서 공유 다이얼로그 오픈
+    if (!isMobile) {
       window.open(fbWebUrl, '_blank', 'noopener,noreferrer')
+      return
     }
+
+    // 모바일: fb:// 딥링크로 FB 앱 직접 오픈
+    // 앱이 열리면 페이지가 hidden 상태로 바뀌므로 폴백 취소
+    // 앱이 없으면 1500ms 후 웹 브라우저로 폴백
+    let fallbackTimer: ReturnType<typeof setTimeout>
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        clearTimeout(fallbackTimer)
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    fallbackTimer = setTimeout(() => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.open(fbWebUrl, '_blank', 'noopener,noreferrer')
+    }, 1500)
+
+    // fb:// 딥링크 실행 (iOS · Android 공통)
+    window.location.href = `fb://share?href=${encodeURIComponent(url)}`
   }
 
   function handleCopy() {
