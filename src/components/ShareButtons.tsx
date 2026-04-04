@@ -14,13 +14,29 @@ export default function ShareButtons({ url, title }: Props) {
   const shareTitle = `${title} — PH-Law`
   const appId      = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID
 
-  // App ID 있으면 dialog/share (모바일 앱에서 공유 다이얼로그 정상 동작)
-  // 없으면 sharer.php 폴백 (PC에서만 정상 동작)
-  const fbUrl = appId
+  const fbWebUrl = appId
     ? `https://www.facebook.com/dialog/share?app_id=${appId}&href=${encodeURIComponent(url)}&display=touch`
     : `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`
 
   const twUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareTitle)}&url=${encodeURIComponent(url)}`
+
+  function handleFacebook() {
+    const ua = navigator.userAgent
+
+    if (/Android/i.test(ua) && appId) {
+      // Android: Intent URL → FB 앱 직접 실행, 미설치 시 브라우저 폴백
+      const intentUrl =
+        `intent://www.facebook.com/dialog/share` +
+        `?app_id=${appId}&href=${encodeURIComponent(url)}` +
+        `#Intent;scheme=https;package=com.facebook.katana` +
+        `;fallbackUrl=${encodeURIComponent(fbWebUrl)};end`
+      window.location.href = intentUrl
+    } else {
+      // iOS: Universal Links가 FB 앱 자동 처리
+      // Desktop: 브라우저에서 공유 다이얼로그 오픈
+      window.open(fbWebUrl, '_blank', 'noopener,noreferrer')
+    }
+  }
 
   function handleCopy() {
     navigator.clipboard.writeText(url).then(() => {
@@ -33,14 +49,12 @@ export default function ShareButtons({ url, title }: Props) {
     <div className="flex items-center gap-3">
       <span className="text-xs text-gray-400">Share:</span>
 
-      <a
-        href={fbUrl}
-        target="_blank"
-        rel="noopener noreferrer"
+      <button
+        onClick={handleFacebook}
         className="text-xs text-gray-400 hover:text-blue-600 transition-colors font-medium"
       >
         Facebook
-      </a>
+      </button>
 
       <a
         href={twUrl}
