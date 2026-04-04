@@ -14,8 +14,11 @@ export default function ShareButtons({ url, title }: Props) {
   const shareTitle = `${title} — PH-Law`
   const appId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID
 
-  const fbWebUrl = appId
-    ? `https://www.facebook.com/dialog/share?app_id=${appId}&href=${encodeURIComponent(url)}&display=touch`
+  // Facebook 공식 Share Dialog (유일하게 지원되는 방식)
+  // display=touch → 모바일 최적화
+  // redirect_uri → 공유 완료 후 원래 페이지로 복귀
+  const fbUrl = appId
+    ? `https://www.facebook.com/dialog/share?app_id=${appId}&display=touch&href=${encodeURIComponent(url)}&redirect_uri=${encodeURIComponent(url)}`
     : `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`
 
   const twUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareTitle)}&url=${encodeURIComponent(url)}`
@@ -23,32 +26,15 @@ export default function ShareButtons({ url, title }: Props) {
   function handleFacebook() {
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
-    if (!isMobile) {
-      window.open(fbWebUrl, '_blank', 'noopener,noreferrer')
-      return
+    if (isMobile) {
+      // window.location.href → iOS Universal Links / Android App Links 트리거
+      // → FB 앱이 설치되어 있으면 앱의 Feed 공유 화면이 열림
+      // → 미설치 시 모바일 브라우저에서 공유 다이얼로그 표시
+      window.location.href = fbUrl
+    } else {
+      // PC: 새 창에서 공유 다이얼로그
+      window.open(fbUrl, '_blank', 'noopener,noreferrer')
     }
-
-    // 모바일: fb:// 딥링크로 FB 앱 직접 오픈
-    // 앱이 열리면 페이지가 hidden 상태로 바뀌므로 폴백 취소
-    // 앱이 없으면 1500ms 후 웹 브라우저로 폴백
-    let fallbackTimer: ReturnType<typeof setTimeout>
-
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        clearTimeout(fallbackTimer)
-        document.removeEventListener('visibilitychange', onVisibilityChange)
-      }
-    }
-
-    document.addEventListener('visibilitychange', onVisibilityChange)
-
-    fallbackTimer = setTimeout(() => {
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      window.open(fbWebUrl, '_blank', 'noopener,noreferrer')
-    }, 1500)
-
-    // fb:// 딥링크 실행 (iOS · Android 공통)
-    window.location.href = `fb://share?href=${encodeURIComponent(url)}`
   }
 
   function handleCopy() {
