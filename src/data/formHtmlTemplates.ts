@@ -943,23 +943,822 @@ export function buildBarangayComplaintHtml(values: FormValues): string {
 </div>`
 }
 
+// ── 신규 15종 HTML 빌더 ───────────────────────────────────────────
+
+export function buildAuthorizationLetterHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="sender-block">
+    <p><strong>${values.authorizer_name ?? '[NAME]'}</strong></p>
+    <p>${values.authorizer_address ?? '[ADDRESS]'}</p>
+    <p>${formatDateLong(values.letter_date)}</p>
+  </div>
+
+  <div class="doc-title" style="font-size:14px;margin:20px 0 8px;">AUTHORIZATION LETTER</div>
+  <div class="doc-subtitle">Liham ng Pahintulot</div>
+
+  <p>To Whom It May Concern:</p>
+
+  <p>I, <strong>${values.authorizer_name ?? '[NAME]'}</strong>, of legal age, Filipino, with address at <strong>${values.authorizer_address ?? '[ADDRESS]'}</strong>, and identified by <strong>${values.authorizer_id ?? '[ID]'}</strong>, hereby <strong>AUTHORIZE</strong> the following person to act on my behalf:</p>
+
+  <div class="party-block">
+    <p><strong>Name of Representative:</strong> ${values.representative_name ?? '[REPRESENTATIVE]'}</p>
+    <p><strong>ID of Representative:</strong> ${values.representative_id ?? '[ID]'}</p>
+  </div>
+
+  <p><strong>Purpose / Specific Transaction:</strong></p>
+  <div class="property-block"><p>${values.purpose ?? '[PURPOSE]'}</p></div>
+
+  ${values.valid_until ? `<p>This authorization is valid until <strong>${formatDateLong(values.valid_until)}</strong>, unless revoked earlier in writing.</p>` : '<p>This authorization is for a <strong>one-time transaction</strong> only, unless extended in writing.</p>'}
+
+  <p>Any action taken by my representative within the scope of this authorization shall be binding upon me.</p>
+
+  <div class="signature-section">
+    <p>Respectfully,</p>
+    <div class="sig-block" style="margin-top:48px;text-align:left;">
+      <div class="sig-line" style="width:250px;"></div>
+      <p><strong>${values.authorizer_name ?? 'AUTHORIZING PERSON'}</strong></p>
+      <p>ID: ${values.authorizer_id ?? '[ID NUMBER]'}</p>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildAffidavitOfSupportHtml(values: FormValues): string {
+  const incomePeso = formatPeso(values.monthly_income)
+  const supportPeso = values.support_amount ? formatPeso(values.support_amount) : null
+
+  return `
+<div class="doc-container">
+  <div class="doc-title">AFFIDAVIT OF SUPPORT</div>
+  <div class="doc-subtitle">Salaysay ng Suporta</div>
+
+  <p>REPUBLIC OF THE PHILIPPINES)</p>
+  <p>${values.notary_city ?? '[CITY]'}) S.S.</p>
+
+  <p style="margin-top:16px;">I, <strong>${values.affiant_name ?? '[NAME]'}</strong>, of legal age, Filipino, with address at <strong>${values.affiant_address ?? '[ADDRESS]'}</strong>, identified by <strong>${values.affiant_id ?? '[ID]'}</strong>, after being duly sworn to in accordance with law, depose and say:</p>
+
+  <p>1. That I am a <strong>${values.affiant_occupation ?? '[OCCUPATION]'}</strong>, with a monthly income of approximately <strong>${incomePeso}</strong>;</p>
+
+  <p>2. That <strong>${values.beneficiary_name ?? '[BENEFICIARY]'}</strong> is my <strong>${values.relationship ?? '[RELATIONSHIP]'}</strong>;</p>
+
+  <p>3. That I am willing and capable of providing financial support for the following purpose:</p>
+  <div class="property-block"><p>${values.purpose ?? '[PURPOSE]'}</p></div>
+
+  ${supportPeso ? `<p>4. That I commit to provide a monthly financial support of <strong>${supportPeso}</strong> or as needed;</p>` : ''}
+
+  <p>${supportPeso ? '5' : '4'}. That I execute this affidavit to attest to the truth of the foregoing and to support the application of my ${values.relationship ?? '[RELATIONSHIP]'}, ${values.beneficiary_name ?? '[BENEFICIARY]'}.</p>
+
+  <p>IN WITNESS WHEREOF, I have hereunto set my hand this <strong>${formatDateLong(new Date().toISOString().split('T')[0])}</strong> at <strong>${values.notary_city ?? '[CITY]'}</strong>, Philippines.</p>
+
+  <div class="signature-section">
+    <div class="sig-block" style="margin-top:48px;">
+      <div class="sig-line" style="width:250px;"></div>
+      <p><strong>${values.affiant_name ?? 'AFFIANT'}</strong></p>
+    </div>
+    <div class="notary-block">
+      <p><strong>SUBSCRIBED AND SWORN TO</strong> before me this _____ day of __________, 20____, at ${values.notary_city ?? '[CITY]'}.</p>
+      <div class="sig-grid">
+        <div class="sig-block">
+          <div class="sig-line"></div>
+          <p>Notary Public</p>
+          <p>PTR No.: _____________</p>
+          <p>IBP No.: _____________</p>
+        </div>
+        <div class="sig-block">
+          <p>Doc No.: _____</p>
+          <p>Page No.: _____</p>
+          <p>Book No.: _____</p>
+          <p>Series of 20____.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildAffidavitOfCohabitationHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="doc-title">JOINT AFFIDAVIT OF COHABITATION</div>
+  <div class="doc-subtitle">Salaysay ng Pagsasama</div>
+
+  <p>REPUBLIC OF THE PHILIPPINES)</p>
+  <p>${values.notary_city ?? '[CITY]'}) S.S.</p>
+
+  <p style="margin-top:16px;">We, <strong>${values.partner1_name ?? '[PARTNER 1]'}</strong>, of legal age, with address at <strong>${values.partner1_address ?? '[ADDRESS]'}</strong>, identified by <strong>${values.partner1_id ?? '[ID]'}</strong>; and <strong>${values.partner2_name ?? '[PARTNER 2]'}</strong>, of legal age, with address at <strong>${values.partner2_address ?? '[ADDRESS]'}</strong>, identified by <strong>${values.partner2_id ?? '[ID]'}</strong>, after being duly sworn to in accordance with law, jointly depose and say:</p>
+
+  <p>1. That we are both of legal age, Filipinos, and not related to each other within the prohibited degrees of consanguinity or affinity under Philippine law;</p>
+
+  <p>2. That we have been living together as husband and wife in a common-law relationship since <strong>${formatDateLong(values.cohabitation_since)}</strong>, at <strong>${values.common_address ?? '[COMMON ADDRESS]'}</strong>;</p>
+
+  <p>3. That neither of us is married to any other person, and there is no legal impediment for us to marry each other;</p>
+
+  <p>4. That we execute this Joint Affidavit of Cohabitation to attest to the truth of all the foregoing and to serve whatever legal purpose this may serve.</p>
+
+  <p>IN WITNESS WHEREOF, we have hereunto set our hands this <strong>${formatDateLong(new Date().toISOString().split('T')[0])}</strong> at <strong>${values.notary_city ?? '[CITY]'}</strong>, Philippines.</p>
+
+  <div class="signature-section">
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.partner1_name ?? 'PARTNER 1'}</strong></p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.partner2_name ?? 'PARTNER 2'}</strong></p>
+      </div>
+    </div>
+    <div class="notary-block">
+      <p><strong>SUBSCRIBED AND SWORN TO</strong> before me this _____ day of __________, 20____, at ${values.notary_city ?? '[CITY]'}.</p>
+      <div class="sig-grid">
+        <div class="sig-block">
+          <div class="sig-line"></div>
+          <p>Notary Public</p>
+          <p>PTR No.: _____________</p>
+        </div>
+        <div class="sig-block">
+          <p>Doc No.: _____</p>
+          <p>Page No.: _____</p>
+          <p>Book No.: _____</p>
+          <p>Series of 20____.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildWaiverOfRightsHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="doc-title">WAIVER OF RIGHTS</div>
+  <div class="doc-subtitle">Pagtalikod sa Karapatan</div>
+
+  <p>REPUBLIC OF THE PHILIPPINES)</p>
+  <p>${values.notary_city ?? '[CITY]'}) S.S.</p>
+
+  <p style="margin-top:16px;">KNOW ALL MEN BY THESE PRESENTS:</p>
+
+  <p>I, <strong>${values.waiver_name ?? '[NAME]'}</strong>, of legal age, Filipino, with address at <strong>${values.waiver_address ?? '[ADDRESS]'}</strong>, identified by <strong>${values.waiver_id ?? '[ID]'}</strong> (hereinafter "WAIVING PARTY"), hereby freely and voluntarily execute this <strong>WAIVER OF RIGHTS</strong> in favor of <strong>${values.beneficiary_name ?? '[BENEFICIARY]'}</strong>.</p>
+
+  <div class="section-title">1. RIGHTS WAIVED</div>
+  <p>The WAIVING PARTY hereby waives, relinquishes, and quitclaims all rights, interests, and claims over the following:</p>
+  <div class="property-block"><p>${values.subject_description ?? '[DESCRIPTION OF SUBJECT MATTER]'}</p></div>
+  <p><em>Nature of rights waived: <strong>${values.waiver_type ?? '[TYPE]'}</strong></em></p>
+
+  <div class="section-title">2. CONSIDERATION</div>
+  <p>${values.consideration ?? '[CONSIDERATION]'}</p>
+
+  <div class="section-title">3. LEGAL BASIS</div>
+  <p>This waiver is executed pursuant to Article 6 of the Civil Code of the Philippines (Republic Act No. 386), which provides that rights may be waived unless the waiver is contrary to law, public order, public policy, morals, or good customs, or prejudicial to a third person with a right recognized by law.</p>
+
+  <div class="section-title">4. VOLUNTARINESS</div>
+  <p>The WAIVING PARTY declares that this waiver is made freely, voluntarily, and with full understanding of its legal consequences, without any threat, intimidation, or undue influence.</p>
+
+  <p>IN WITNESS WHEREOF, I have hereunto set my hand this <strong>${formatDateLong(new Date().toISOString().split('T')[0])}</strong> at <strong>${values.notary_city ?? '[CITY]'}</strong>, Philippines.</p>
+
+  <div class="signature-section">
+    <div class="sig-block" style="margin-top:48px;">
+      <div class="sig-line" style="width:250px;"></div>
+      <p><strong>${values.waiver_name ?? 'WAIVING PARTY'}</strong></p>
+    </div>
+    <div class="notary-block">
+      <p><strong>SUBSCRIBED AND SWORN TO</strong> before me this _____ day of __________, 20____, at ${values.notary_city ?? '[CITY]'}.</p>
+      <div class="sig-grid">
+        <div class="sig-block"><div class="sig-line"></div><p>Notary Public</p></div>
+        <div class="sig-block"><p>Doc No.: _____</p><p>Page No.: _____</p><p>Book No.: _____</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildAffidavitOfUndertakingHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="doc-title">AFFIDAVIT OF UNDERTAKING</div>
+  <div class="doc-subtitle">Salaysay ng Pangako</div>
+
+  <p>REPUBLIC OF THE PHILIPPINES)</p>
+  <p>${values.notary_city ?? '[CITY]'}) S.S.</p>
+
+  <p style="margin-top:16px;">I, <strong>${values.affiant_name ?? '[NAME]'}</strong>, of legal age, Filipino, with address at <strong>${values.affiant_address ?? '[ADDRESS]'}</strong>, identified by <strong>${values.affiant_id ?? '[ID]'}</strong>, after being duly sworn to in accordance with law, depose and say:</p>
+
+  <p>1. That I am executing this Affidavit of Undertaking in connection with: <strong>${values.undertaking_purpose ?? '[PURPOSE]'}</strong>;</p>
+
+  <p>2. That I hereby freely and voluntarily <strong>UNDERTAKE</strong> and commit to perform the following obligations:</p>
+  <div class="property-block"><p>${values.obligations ?? '[OBLIGATIONS]'}</p></div>
+
+  ${values.deadline ? `<p>3. That I shall comply with the foregoing obligations on or before <strong>${formatDateLong(values.deadline)}</strong>;</p>` : ''}
+
+  <p>${values.deadline ? '4' : '3'}. That I understand that failure to comply with this undertaking may result in administrative, civil, or criminal liability as provided by law;</p>
+
+  <p>${values.deadline ? '5' : '4'}. That I execute this affidavit to attest to the truth of the foregoing and to give full effect to my undertaking.</p>
+
+  <p>IN WITNESS WHEREOF, I have hereunto set my hand this <strong>${formatDateLong(new Date().toISOString().split('T')[0])}</strong> at <strong>${values.notary_city ?? '[CITY]'}</strong>, Philippines.</p>
+
+  <div class="signature-section">
+    <div class="sig-block" style="margin-top:48px;">
+      <div class="sig-line" style="width:250px;"></div>
+      <p><strong>${values.affiant_name ?? 'AFFIANT'}</strong></p>
+    </div>
+    <div class="notary-block">
+      <p><strong>SUBSCRIBED AND SWORN TO</strong> before me this _____ day of __________, 20____, at ${values.notary_city ?? '[CITY]'}.</p>
+      <div class="sig-grid">
+        <div class="sig-block"><div class="sig-line"></div><p>Notary Public</p></div>
+        <div class="sig-block"><p>Doc No.: _____</p><p>Page No.: _____</p><p>Book No.: _____</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildLoanAgreementHtml(values: FormValues): string {
+  const principalWords = formatPesoWords(values.loan_amount)
+  const principalPeso  = formatPeso(values.loan_amount)
+
+  return `
+<div class="doc-container">
+  <div class="doc-title">LOAN AGREEMENT</div>
+  <div class="doc-subtitle">Kasunduan sa Utang</div>
+
+  <p>This <strong>Loan Agreement</strong> is entered into on <strong>${formatDateLong(values.loan_date)}</strong>, by and between:</p>
+
+  <div class="party-block">
+    <p><strong>LENDER:</strong> <strong>${values.lender_name ?? '[LENDER]'}</strong>, with address at <strong>${values.lender_address ?? '[ADDRESS]'}</strong>; and</p>
+    <p><strong>BORROWER:</strong> <strong>${values.borrower_name ?? '[BORROWER]'}</strong>, with address at <strong>${values.borrower_address ?? '[ADDRESS]'}</strong>.</p>
+  </div>
+
+  <div class="section-title">1. PRINCIPAL AMOUNT</div>
+  <p>The LENDER agrees to lend and the BORROWER agrees to borrow the sum of <strong>${principalWords}</strong> (${principalPeso}) (the "Loan").</p>
+
+  <div class="section-title">2. INTEREST</div>
+  <p>The Loan shall bear interest at the rate of <strong>${values.interest_rate ?? '[RATE]'}% per month</strong> on the outstanding principal balance, computed from the date of loan until fully paid.</p>
+
+  <div class="section-title">3. TERM AND PAYMENT</div>
+  <p>The Loan shall be for a term of <strong>${values.loan_term ?? '[TERM]'}</strong>, payable on a <strong>${values.payment_schedule ?? '[SCHEDULE]'}</strong> basis. The full amount including accrued interest shall be due and payable on or before <strong>${formatDateLong(values.due_date)}</strong>.</p>
+
+  ${values.collateral ? `<div class="section-title">4. COLLATERAL / SECURITY</div><p>As security for the faithful performance of this Agreement, the BORROWER pledges the following: <strong>${values.collateral}</strong>. The LENDER shall have the right to foreclose or enforce such security upon default.</p>` : ''}
+
+  <div class="section-title">${values.collateral ? '5' : '4'}. DEFAULT</div>
+  <p>In the event the BORROWER fails to pay any installment when due, the entire outstanding balance shall immediately become due and payable. The BORROWER shall also pay collection costs, attorney's fees, and other expenses incurred by the LENDER.</p>
+
+  <div class="section-title">${values.collateral ? '6' : '5'}. GOVERNING LAW</div>
+  <p>This Agreement is governed by the Civil Code of the Philippines (RA 386), Articles 1933–1961 on Mutuum, and Act No. 2655 (Usury Law) as amended.</p>
+
+  <div class="signature-section">
+    <p>IN WITNESS WHEREOF, the parties have signed this Agreement on the date first written above.</p>
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.lender_name ?? 'LENDER'}</strong></p>
+        <p>LENDER</p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.borrower_name ?? 'BORROWER'}</strong></p>
+        <p>BORROWER</p>
+      </div>
+    </div>
+    <div class="notary-block">
+      <p>SIGNED IN THE PRESENCE OF:</p>
+      <div class="sig-grid">
+        <div class="sig-block"><div class="sig-line"></div><p>Witness</p></div>
+        <div class="sig-block"><div class="sig-line"></div><p>Witness</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildMemorandumOfAgreementHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="doc-title">MEMORANDUM OF AGREEMENT</div>
+  <div class="doc-subtitle">Memorandum ng Kasunduan</div>
+
+  <p>This <strong>Memorandum of Agreement</strong> (the "MOA") is entered into on <strong>${formatDateLong(values.effective_date)}</strong>, by and between:</p>
+
+  <div class="party-block">
+    <p><strong>PARTY 1:</strong> <strong>${values.party1_name ?? '[PARTY 1]'}</strong>, with address at <strong>${values.party1_address ?? '[ADDRESS]'}</strong>, represented by <strong>${values.party1_rep ?? '[REPRESENTATIVE]'}</strong>; and</p>
+    <p><strong>PARTY 2:</strong> <strong>${values.party2_name ?? '[PARTY 2]'}</strong>, with address at <strong>${values.party2_address ?? '[ADDRESS]'}</strong>, represented by <strong>${values.party2_rep ?? '[REPRESENTATIVE]'}</strong>.</p>
+  </div>
+
+  <div class="section-title">1. PURPOSE AND BACKGROUND</div>
+  <p>${values.purpose ?? '[PURPOSE]'}</p>
+
+  <div class="section-title">2. OBLIGATIONS OF PARTY 1</div>
+  <p>${values.party1_obligations ?? '[PARTY 1 OBLIGATIONS]'}</p>
+
+  <div class="section-title">3. OBLIGATIONS OF PARTY 2</div>
+  <p>${values.party2_obligations ?? '[PARTY 2 OBLIGATIONS]'}</p>
+
+  <div class="section-title">4. TERM</div>
+  <p>This MOA shall be effective on <strong>${formatDateLong(values.effective_date)}</strong>${values.expiry_date ? ` and shall expire on <strong>${formatDateLong(values.expiry_date)}</strong>` : ', and shall remain effective until terminated by either party upon thirty (30) days written notice'}.</p>
+
+  <div class="section-title">5. CONFIDENTIALITY</div>
+  <p>The parties agree to keep confidential all proprietary or sensitive information shared in connection with this MOA, both during and after its term.</p>
+
+  <div class="section-title">6. AMENDMENTS</div>
+  <p>This MOA may only be amended by a written instrument signed by authorized representatives of both parties.</p>
+
+  <div class="section-title">7. GOVERNING LAW</div>
+  <p>This MOA is governed by the laws of the Republic of the Philippines. Any dispute shall be resolved through amicable settlement, and failing that, through appropriate legal proceedings.</p>
+
+  <div class="signature-section">
+    <p>IN WITNESS WHEREOF, the authorized representatives of the parties have signed this MOA on the date first written above.</p>
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.party1_rep ?? 'PARTY 1 REPRESENTATIVE'}</strong></p>
+        <p>${values.party1_name ?? 'PARTY 1'}</p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.party2_rep ?? 'PARTY 2 REPRESENTATIVE'}</strong></p>
+        <p>${values.party2_name ?? 'PARTY 2'}</p>
+      </div>
+    </div>
+    <div class="notary-block">
+      <p>SIGNED IN THE PRESENCE OF:</p>
+      <div class="sig-grid">
+        <div class="sig-block"><div class="sig-line"></div><p>Witness</p></div>
+        <div class="sig-block"><div class="sig-line"></div><p>Witness</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildIndependentContractorHtml(values: FormValues): string {
+  const feePeso = formatPeso(values.project_fee)
+
+  return `
+<div class="doc-container">
+  <div class="doc-title">INDEPENDENT CONTRACTOR AGREEMENT</div>
+  <div class="doc-subtitle">Kasunduan ng Independyenteng Kontratista</div>
+
+  <p>This <strong>Independent Contractor Agreement</strong> is entered into on <strong>${formatDateLong(values.start_date)}</strong>, by and between:</p>
+
+  <div class="party-block">
+    <p><strong>CLIENT:</strong> <strong>${values.client_name ?? '[CLIENT]'}</strong>, with address at <strong>${values.client_address ?? '[ADDRESS]'}</strong> (hereinafter "CLIENT"); and</p>
+    <p><strong>CONTRACTOR:</strong> <strong>${values.contractor_name ?? '[CONTRACTOR]'}</strong>, with address at <strong>${values.contractor_address ?? '[ADDRESS]'}</strong> (hereinafter "CONTRACTOR").</p>
+  </div>
+
+  <div class="section-title">1. INDEPENDENT CONTRACTOR STATUS</div>
+  <p>The CONTRACTOR is engaged as an <strong>independent contractor</strong> and not as an employee of the CLIENT. The CONTRACTOR shall have control over the manner and method of performing the work. No employer-employee relationship exists between the parties.</p>
+
+  <div class="section-title">2. SCOPE OF SERVICES</div>
+  <p>${values.services ?? '[SERVICES]'}</p>
+
+  <div class="section-title">3. PROJECT TIMELINE</div>
+  <p>The project shall commence on <strong>${formatDateLong(values.start_date)}</strong> and shall be completed by <strong>${formatDateLong(values.end_date)}</strong>.</p>
+
+  <div class="section-title">4. COMPENSATION</div>
+  <p>The CLIENT shall pay the CONTRACTOR a total project fee of <strong>${feePeso}</strong>, payable on the following terms: <strong>${values.payment_terms ?? '[PAYMENT TERMS]'}</strong>.</p>
+
+  <div class="section-title">5. INTELLECTUAL PROPERTY</div>
+  <p>${values.ip_ownership === 'All IP belongs to Client upon full payment' ? `All work product, deliverables, and intellectual property created under this Agreement shall be the exclusive property of the CLIENT upon full payment of the project fee. The CONTRACTOR hereby assigns all rights thereto to the CLIENT.` : values.ip_ownership === 'Contractor retains IP; Client gets license' ? `The CONTRACTOR retains all intellectual property rights in the work product. The CLIENT is granted a non-exclusive, perpetual license to use the deliverables for internal purposes.` : `Intellectual property rights in the work product shall be owned jointly by the CLIENT and CONTRACTOR in equal shares.`}</p>
+
+  <div class="section-title">6. TAXES</div>
+  <p>The CONTRACTOR shall be solely responsible for all taxes (including income tax and business tax) arising from payments under this Agreement. The CLIENT shall withhold creditable withholding tax (CWT) as required by BIR regulations.</p>
+
+  ${values.special_terms ? `<div class="section-title">7. SPECIAL TERMS</div><p>${values.special_terms}</p>` : ''}
+
+  <div class="section-title">${values.special_terms ? '8' : '7'}. GOVERNING LAW</div>
+  <p>This Agreement is governed by Republic Act No. 386 (Civil Code of the Philippines) and DOLE Department Order No. 174, Series of 2017.</p>
+
+  <div class="signature-section">
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.client_name ?? 'CLIENT'}</strong></p>
+        <p>CLIENT</p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.contractor_name ?? 'CONTRACTOR'}</strong></p>
+        <p>CONTRACTOR</p>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildJointVentureHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="doc-title">JOINT VENTURE AGREEMENT</div>
+  <div class="doc-subtitle">Kasunduan sa Pinagsamang Negosyo</div>
+
+  <p>This <strong>Joint Venture Agreement</strong> is entered into on <strong>${formatDateLong(values.effective_date)}</strong>, by and between:</p>
+
+  <div class="party-block">
+    <p><strong>PARTY 1:</strong> <strong>${values.party1_name ?? '[PARTY 1]'}</strong>, with address at <strong>${values.party1_address ?? '[ADDRESS]'}</strong>; and</p>
+    <p><strong>PARTY 2:</strong> <strong>${values.party2_name ?? '[PARTY 2]'}</strong>, with address at <strong>${values.party2_address ?? '[ADDRESS]'}</strong>.</p>
+  </div>
+
+  <div class="section-title">1. NAME AND PURPOSE</div>
+  <p>The parties agree to form a joint venture to be known as <strong>"${values.jv_name ?? '[JV NAME]'}"</strong> for the following purpose:</p>
+  <div class="property-block"><p>${values.business_purpose ?? '[PURPOSE]'}</p></div>
+
+  <div class="section-title">2. CONTRIBUTIONS</div>
+  <table class="id-table">
+    <tr><th>Party</th><th>Contribution</th><th>Profit/Loss Share</th></tr>
+    <tr><td>${values.party1_name ?? 'Party 1'}</td><td>${values.party1_contribution ?? '[CONTRIBUTION]'}</td><td>${values.party1_share ?? '50'}%</td></tr>
+    <tr><td>${values.party2_name ?? 'Party 2'}</td><td>${values.party2_contribution ?? '[CONTRIBUTION]'}</td><td>${values.party2_share ?? '50'}%</td></tr>
+  </table>
+
+  <div class="section-title">3. TERM</div>
+  <p>This Joint Venture shall continue for <strong>${values.duration ?? '[DURATION]'}</strong> from the effective date, unless earlier terminated by mutual written agreement or upon completion of the venture's purpose.</p>
+
+  <div class="section-title">4. MANAGEMENT</div>
+  <p>Day-to-day management decisions shall be made jointly by both parties. Major financial decisions (exceeding the equivalent of 5% of total venture capital) shall require unanimous written consent.</p>
+
+  <div class="section-title">5. PROFIT AND LOSS DISTRIBUTION</div>
+  <p>Net profits and losses shall be distributed in proportion to each party's share as stated in Section 2, after payment of all venture expenses and obligations.</p>
+
+  <div class="section-title">6. GOVERNING LAW</div>
+  <p>This Agreement is governed by the Civil Code of the Philippines (Arts. 1767–1867) and the Revised Corporation Code (RA 11232).</p>
+
+  <div class="signature-section">
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.party1_name ?? 'PARTY 1'}</strong></p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.party2_name ?? 'PARTY 2'}</strong></p>
+      </div>
+    </div>
+    <div class="notary-block">
+      <p>SIGNED IN THE PRESENCE OF:</p>
+      <div class="sig-grid">
+        <div class="sig-block"><div class="sig-line"></div><p>Witness</p></div>
+        <div class="sig-block"><div class="sig-line"></div><p>Witness</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildResignationLetterHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="sender-block">
+    <p><strong>${values.employee_name ?? '[EMPLOYEE NAME]'}</strong></p>
+    <p>${values.position ?? '[POSITION]'}</p>
+    <p>${formatDateLong(values.letter_date)}</p>
+  </div>
+
+  <div class="recipient-block">
+    <p><strong>${values.supervisor_name ?? '[SUPERVISOR NAME]'}</strong></p>
+    <p>${values.employer_name ?? '[COMPANY NAME]'}</p>
+  </div>
+
+  <p>Dear ${values.supervisor_name ?? 'Sir/Madam'},</p>
+
+  <p>I, <strong>${values.employee_name ?? '[NAME]'}</strong>, currently holding the position of <strong>${values.position ?? '[POSITION]'}</strong> at <strong>${values.employer_name ?? '[COMPANY]'}</strong>, hereby tender my formal resignation from my position, effective <strong>${formatDateLong(values.last_day)}</strong>.</p>
+
+  ${values.reason && values.reason !== 'Prefer not to state' ? `<p>My reason for resignation is: <strong>${values.reason}</strong>.</p>` : ''}
+
+  ${values.personal_note ? `<p>${values.personal_note}</p>` : ''}
+
+  <p>In compliance with Article 300 of the Labor Code of the Philippines (PD 442), I am providing the required thirty (30) days advance notice. I commit to fulfilling all my responsibilities and assisting in the smooth transition of my duties until my last working day.</p>
+
+  <p>I would like to express my sincere gratitude for the opportunities for professional growth and development that ${values.employer_name ?? 'the company'} has provided me during my tenure.</p>
+
+  <p>Respectfully yours,</p>
+
+  <div class="signature-section">
+    <div class="sig-block" style="margin-top:48px;text-align:left;">
+      <div class="sig-line" style="width:250px;"></div>
+      <p><strong>${values.employee_name ?? 'EMPLOYEE'}</strong></p>
+      <p>${values.position ?? '[POSITION]'}</p>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildJobOfferLetterHtml(values: FormValues): string {
+  const salaryPeso = formatPeso(values.monthly_salary)
+
+  return `
+<div class="doc-container">
+  <div class="sender-block">
+    <p><strong>${values.employer_name ?? '[COMPANY NAME]'}</strong></p>
+    <p>${values.employer_address ?? '[ADDRESS]'}</p>
+    <p>${formatDateLong(new Date().toISOString().split('T')[0])}</p>
+  </div>
+
+  <div class="recipient-block">
+    <p><strong>${values.candidate_name ?? '[CANDIDATE NAME]'}</strong></p>
+    <p>${values.candidate_address ?? '[ADDRESS]'}</p>
+  </div>
+
+  <p>Dear <strong>${values.candidate_name ?? 'Applicant'}</strong>,</p>
+
+  <div class="doc-title" style="font-size:14px;margin:16px 0 12px;">JOB OFFER LETTER</div>
+
+  <p>We are pleased to offer you the position of <strong>${values.position ?? '[POSITION]'}</strong>${values.department ? ` in the <strong>${values.department}</strong> department` : ''} at <strong>${values.employer_name ?? '[COMPANY]'}</strong>, subject to the following terms and conditions:</p>
+
+  <table class="id-table" style="margin:16px 0;">
+    <tr><th>Item</th><th>Details</th></tr>
+    <tr><td>Position</td><td><strong>${values.position ?? '[POSITION]'}</strong></td></tr>
+    ${values.department ? `<tr><td>Department</td><td>${values.department}</td></tr>` : ''}
+    <tr><td>Employment Type</td><td>${values.employment_type ?? '[TYPE]'}</td></tr>
+    <tr><td>Monthly Basic Salary</td><td><strong>${salaryPeso}</strong></td></tr>
+    <tr><td>Start Date</td><td>${formatDateLong(values.start_date)}</td></tr>
+    <tr><td>Offer Valid Until</td><td>${formatDateLong(values.acceptance_deadline)}</td></tr>
+  </table>
+
+  ${values.benefits ? `<p><strong>Benefits:</strong> ${values.benefits}</p>` : ''}
+  ${values.special_conditions ? `<p><strong>Conditions:</strong> ${values.special_conditions}</p>` : ''}
+
+  <p>By law, the following mandatory benefits are included: SSS, PhilHealth, Pag-IBIG contributions (both employee and employer shares), 13th month pay, and service incentive leave as provided under the Labor Code of the Philippines (PD 442).</p>
+
+  <p>This offer is contingent upon satisfactory completion of all pre-employment requirements. Please confirm your acceptance by signing below and returning one copy to us on or before <strong>${formatDateLong(values.acceptance_deadline)}</strong>.</p>
+
+  <p>We look forward to having you as part of the team.</p>
+
+  <div class="signature-section">
+    <p>Sincerely,</p>
+    <div class="sig-block" style="margin-top:48px;text-align:left;">
+      <div class="sig-line" style="width:250px;"></div>
+      <p>Authorized Representative</p>
+      <p>${values.employer_name ?? '[COMPANY]'}</p>
+    </div>
+    <div style="margin-top:32px;border-top:1px dashed #ccc;padding-top:20px;">
+      <p><strong>ACCEPTANCE:</strong> I hereby accept the offer of employment described above.</p>
+      <div class="sig-block" style="margin-top:32px;text-align:left;">
+        <div class="sig-line" style="width:250px;"></div>
+        <p><strong>${values.candidate_name ?? 'CANDIDATE'}</strong></p>
+        <p>Date: _______________________</p>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildNonCompeteHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="doc-title">NON-COMPETE AGREEMENT</div>
+  <div class="doc-subtitle">Kasunduan sa Hindi Pakikipagkumpitensya</div>
+
+  <p>This <strong>Non-Compete Agreement</strong> is entered into on <strong>${formatDateLong(values.effective_date)}</strong>, by and between:</p>
+
+  <div class="party-block">
+    <p><strong>EMPLOYER:</strong> <strong>${values.employer_name ?? '[EMPLOYER]'}</strong>, with address at <strong>${values.employer_address ?? '[ADDRESS]'}</strong>; and</p>
+    <p><strong>EMPLOYEE/CONTRACTOR:</strong> <strong>${values.employee_name ?? '[EMPLOYEE]'}</strong>, holding the position of <strong>${values.position ?? '[POSITION]'}</strong>.</p>
+  </div>
+
+  <div class="section-title">1. NON-COMPETE OBLIGATION</div>
+  <p>During employment and for a period of <strong>${values.restricted_period ?? '[PERIOD]'}</strong> after the termination of employment (for any reason), the EMPLOYEE/CONTRACTOR shall not, directly or indirectly:</p>
+  <div class="property-block"><p>${values.restricted_activities ?? '[RESTRICTED ACTIVITIES]'}</p></div>
+
+  <div class="section-title">2. GEOGRAPHIC SCOPE</div>
+  <p>This restriction applies within: <strong>${values.restricted_area ?? '[AREA]'}</strong>.</p>
+
+  <div class="section-title">3. CONSIDERATION</div>
+  <p>In consideration for signing this Agreement, the EMPLOYER provides: <strong>${values.consideration ?? '[CONSIDERATION]'}</strong>.</p>
+
+  <div class="section-title">4. REASONABLENESS</div>
+  <p>The parties agree that the restrictions herein are reasonable and necessary to protect the legitimate business interests of the EMPLOYER, including trade secrets, client relationships, and confidential information.</p>
+
+  <div class="section-title">5. GOVERNING LAW</div>
+  <p>This Agreement is governed by the Labor Code of the Philippines (PD 442), the Civil Code (Art. 1306 — freedom to contract), and Republic Act No. 8293 (IP Code). Courts may modify unreasonable restrictions to make them enforceable.</p>
+
+  <div class="signature-section">
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.employer_name ?? 'EMPLOYER'}</strong></p>
+        <p>EMPLOYER</p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.employee_name ?? 'EMPLOYEE'}</strong></p>
+        <p>EMPLOYEE / CONTRACTOR</p>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildDeedOfDonationHtml(values: FormValues): string {
+  const valuePeso = formatPeso(values.property_value)
+  const valueWords = formatPesoWords(values.property_value)
+
+  return `
+<div class="doc-container">
+  <div class="doc-title">DEED OF DONATION</div>
+  <div class="doc-subtitle">Kasulatan ng Donasyon</div>
+
+  <p>KNOW ALL MEN BY THESE PRESENTS:</p>
+
+  <p>This <strong>Deed of Donation</strong> is executed this <strong>${formatDateLong(values.effective_date)}</strong>, at <strong>${values.notary_city ?? '[CITY]'}</strong>, Philippines, by and between:</p>
+
+  <div class="party-block">
+    <p><strong>DONOR:</strong> <strong>${values.donor_name ?? '[DONOR]'}</strong>, of legal age, Filipino, with address at <strong>${values.donor_address ?? '[ADDRESS]'}</strong>, identified by <strong>${values.donor_id ?? '[ID]'}</strong>; and</p>
+    <p><strong>DONEE:</strong> <strong>${values.donee_name ?? '[DONEE]'}</strong>, of legal age, with address at <strong>${values.donee_address ?? '[ADDRESS]'}</strong>, who is the DONOR'S <strong>${values.relationship ?? '[RELATIONSHIP]'}</strong>.</p>
+  </div>
+
+  <div class="section-title">1. DONATION</div>
+  <p>The DONOR hereby gives, transfers, and conveys by way of donation unto the DONEE, the following:</p>
+  <div class="property-block"><p>${values.property_desc ?? '[PROPERTY DESCRIPTION]'}</p></div>
+  <p><em>Type of property: ${values.donation_type ?? '[TYPE]'}</em><br/>
+  <em>Estimated value: <strong>${valueWords}</strong> (${valuePeso})</em></p>
+
+  <div class="section-title">2. ACCEPTANCE</div>
+  <p>The DONEE hereby accepts and acknowledges receipt of this donation and expresses gratitude for the generosity of the DONOR.</p>
+
+  <div class="section-title">3. DONOR'S TAX</div>
+  <p>The DONOR acknowledges that this donation is subject to <strong>Donor's Tax at the rate of six percent (6%)</strong> of the net gift value, pursuant to Section 98 of the National Internal Revenue Code as amended by the TRAIN Law (RA 10963). The DONOR shall be responsible for filing and paying the applicable donor's tax with the Bureau of Internal Revenue within thirty (30) days from the date of the donation.</p>
+
+  <div class="section-title">4. GOVERNING LAW</div>
+  <p>This Deed is governed by Republic Act No. 386 (Civil Code of the Philippines), Articles 725–773 (Donations).</p>
+
+  <div class="signature-section">
+    <p>IN WITNESS WHEREOF, the parties have signed this Deed at <strong>${values.notary_city ?? '[CITY]'}</strong>, Philippines, on the date first written above.</p>
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.donor_name ?? 'DONOR'}</strong></p>
+        <p>DONOR</p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.donee_name ?? 'DONEE'}</strong></p>
+        <p>DONEE</p>
+      </div>
+    </div>
+    <div class="notary-block">
+      <p><strong>SUBSCRIBED AND SWORN TO</strong> before me this _____ day of __________, 20____, at ${values.notary_city ?? '[CITY]'}.</p>
+      <div class="sig-grid">
+        <div class="sig-block"><div class="sig-line"></div><p>Notary Public</p></div>
+        <div class="sig-block"><p>Doc No.: _____</p><p>Page No.: _____</p><p>Book No.: _____</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildLeaseWithOptionHtml(values: FormValues): string {
+  const rentPeso     = formatPeso(values.monthly_rent)
+  const purchasePeso = formatPesoWords(values.purchase_price)
+  const optionPeso   = formatPeso(values.option_fee)
+
+  return `
+<div class="doc-container">
+  <div class="doc-title">LEASE WITH OPTION TO PURCHASE</div>
+  <div class="doc-subtitle">Upa na may Opsyon sa Pagbili</div>
+
+  <p>This <strong>Lease with Option to Purchase Agreement</strong> is entered into this <strong>${formatDateLong(values.lease_start)}</strong>, by and between:</p>
+
+  <div class="party-block">
+    <p><strong>LESSOR/VENDOR:</strong> <strong>${values.lessor_name ?? '[LESSOR]'}</strong>, with address at <strong>${values.lessor_address ?? '[ADDRESS]'}</strong>; and</p>
+    <p><strong>LESSEE/VENDEE:</strong> <strong>${values.lessee_name ?? '[LESSEE]'}</strong>, with address at <strong>${values.lessee_address ?? '[ADDRESS]'}</strong>.</p>
+  </div>
+
+  <div class="section-title">1. SUBJECT PROPERTY</div>
+  <p><strong>${values.property_address ?? '[PROPERTY ADDRESS]'}</strong></p>
+  <div class="property-block"><p>${values.property_desc ?? '[PROPERTY DESCRIPTION]'}</p></div>
+
+  <div class="section-title">2. LEASE TERMS</div>
+  <p>Monthly Rental: <strong>${rentPeso}</strong>, payable in advance on the first day of each month.</p>
+  <p>Lease commences on <strong>${formatDateLong(values.lease_start)}</strong>.</p>
+
+  <div class="section-title">3. OPTION TO PURCHASE</div>
+  <p>The LESSOR hereby grants the LESSEE an exclusive option to purchase the Property at an agreed price of <strong>${purchasePeso}</strong>, exercisable at any time on or before <strong>${formatDateLong(values.option_expiry)}</strong>.</p>
+  <p>To secure this option, the LESSEE shall pay a non-refundable <strong>Option Fee of ${optionPeso}</strong>. This amount shall be credited to the purchase price if the option is exercised.</p>
+
+  <div class="section-title">4. RENTAL CREDIT</div>
+  <p><strong>${values.rent_credit ?? '50'}%</strong> of each monthly rental payment shall be credited toward the purchase price if the option to purchase is exercised.</p>
+
+  <div class="section-title">5. EXPIRATION OF OPTION</div>
+  <p>If the LESSEE does not exercise the option on or before the expiry date, the option shall expire and be of no further force or effect. The Option Fee and any rental credits shall be forfeited.</p>
+
+  <div class="section-title">6. GOVERNING LAW</div>
+  <p>This Agreement is governed by Civil Code Articles 1479 (option to buy), 1643–1688 (lease), and Presidential Decree No. 1529 (Property Registration Decree).</p>
+
+  <div class="signature-section">
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.lessor_name ?? 'LESSOR'}</strong></p>
+        <p>LESSOR / VENDOR</p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.lessee_name ?? 'LESSEE'}</strong></p>
+        <p>LESSEE / VENDEE</p>
+      </div>
+    </div>
+    <div class="notary-block">
+      <p>SIGNED IN THE PRESENCE OF:</p>
+      <div class="sig-grid">
+        <div class="sig-block"><div class="sig-line"></div><p>Witness</p></div>
+        <div class="sig-block"><div class="sig-line"></div><p>Witness</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
+export function buildUsufructAgreementHtml(values: FormValues): string {
+  return `
+<div class="doc-container">
+  <div class="doc-title">USUFRUCT AGREEMENT</div>
+  <div class="doc-subtitle">Kasunduan sa Usufructo</div>
+
+  <p>KNOW ALL MEN BY THESE PRESENTS:</p>
+
+  <p>This <strong>Usufruct Agreement</strong> is entered into this <strong>${formatDateLong(values.start_date)}</strong>, at <strong>${values.notary_city ?? '[CITY]'}</strong>, Philippines, by and between:</p>
+
+  <div class="party-block">
+    <p><strong>NAKED OWNER:</strong> <strong>${values.owner_name ?? '[OWNER]'}</strong>, with address at <strong>${values.owner_address ?? '[ADDRESS]'}</strong>; and</p>
+    <p><strong>USUFRUCTUARY:</strong> <strong>${values.usufructuary_name ?? '[USUFRUCTUARY]'}</strong>, with address at <strong>${values.usufructuary_address ?? '[ADDRESS]'}</strong>, who is the OWNER'S <strong>${values.relationship ?? '[RELATIONSHIP]'}</strong>.</p>
+  </div>
+
+  <div class="section-title">1. SUBJECT OF USUFRUCT</div>
+  <div class="property-block"><p>${values.property_desc ?? '[PROPERTY DESCRIPTION]'}</p></div>
+
+  <div class="section-title">2. GRANT OF USUFRUCT</div>
+  <p>The NAKED OWNER hereby grants to the USUFRUCTUARY the right to use and enjoy the above-described property — including the right to collect all natural, industrial, and civil fruits — for a period of <strong>${values.usufruct_term ?? '[TERM]'}</strong>, commencing on <strong>${formatDateLong(values.start_date)}</strong>.</p>
+
+  <div class="section-title">3. CONSIDERATION</div>
+  <p>${values.consideration ? values.consideration : 'This usufruct is granted free of charge (gratuitous), as an act of liberality by the NAKED OWNER.'}</p>
+
+  <div class="section-title">4. OBLIGATIONS OF USUFRUCTUARY</div>
+  <p>${values.obligations ? values.obligations : 'The USUFRUCTUARY shall: (a) take care of the property with the diligence of a good father of a family; (b) pay real property taxes during the period of usufruct; (c) not make any structural alterations without the written consent of the NAKED OWNER; (d) return the property in the same condition upon termination of usufruct.'}</p>
+
+  <div class="section-title">5. TERMINATION</div>
+  <p>This usufruct shall terminate upon: (a) expiration of the term; (b) death of the usufructuary (if personal usufruct); (c) merger of ownership and usufruct in one person; (d) rescission pursuant to Article 612 of the Civil Code.</p>
+
+  <div class="section-title">6. GOVERNING LAW</div>
+  <p>This Agreement is governed by Republic Act No. 386 (Civil Code of the Philippines), Articles 562–612 (Usufruct).</p>
+
+  <div class="signature-section">
+    <p>IN WITNESS WHEREOF, the parties have signed at <strong>${values.notary_city ?? '[CITY]'}</strong>, on the date first written above.</p>
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.owner_name ?? 'NAKED OWNER'}</strong></p>
+        <p>NAKED OWNER</p>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <p><strong>${values.usufructuary_name ?? 'USUFRUCTUARY'}</strong></p>
+        <p>USUFRUCTUARY</p>
+      </div>
+    </div>
+    <div class="notary-block">
+      <p><strong>SUBSCRIBED AND SWORN TO</strong> before me this _____ day of __________, 20____, at ${values.notary_city ?? '[CITY]'}.</p>
+      <div class="sig-grid">
+        <div class="sig-block"><div class="sig-line"></div><p>Notary Public</p></div>
+        <div class="sig-block"><p>Doc No.: _____</p><p>Page No.: _____</p><p>Book No.: _____</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+}
+
 // 서식 ID → 빌더 함수 매핑
 export const HTML_BUILDERS: Record<string, (values: FormValues) => string> = {
-  'lease':                 buildLeaseHtml,
-  'employment':            buildEmploymentHtml,
-  'spa':                   buildSpaHtml,
-  'demand':                buildDemandHtml,
-  'deed-of-sale':          buildDeedOfSaleHtml,
-  'affidavit-of-loss':     buildAffidavitOfLossHtml,
-  'promissory-note':       buildPromissoryNoteHtml,
-  'nda':                   buildNdaHtml,
-  'secretary-certificate': buildSecretaryCertificateHtml,
-  'service-agreement':     buildServiceAgreementHtml,
-  'board-resolution':      buildBoardResolutionHtml,
-  'commercial-lease':      buildCommercialLeaseHtml,
-  'partnership-agreement': buildPartnershipAgreementHtml,
-  'contract-to-sell':      buildContractToSellHtml,
-  'barangay-complaint':    buildBarangayComplaintHtml,
+  'lease':                   buildLeaseHtml,
+  'employment':              buildEmploymentHtml,
+  'spa':                     buildSpaHtml,
+  'demand':                  buildDemandHtml,
+  'deed-of-sale':            buildDeedOfSaleHtml,
+  'affidavit-of-loss':       buildAffidavitOfLossHtml,
+  'promissory-note':         buildPromissoryNoteHtml,
+  'nda':                     buildNdaHtml,
+  'secretary-certificate':   buildSecretaryCertificateHtml,
+  'service-agreement':       buildServiceAgreementHtml,
+  'board-resolution':        buildBoardResolutionHtml,
+  'commercial-lease':        buildCommercialLeaseHtml,
+  'partnership-agreement':   buildPartnershipAgreementHtml,
+  'contract-to-sell':        buildContractToSellHtml,
+  'barangay-complaint':      buildBarangayComplaintHtml,
+  // 신규 15종
+  'authorization-letter':    buildAuthorizationLetterHtml,
+  'affidavit-of-support':    buildAffidavitOfSupportHtml,
+  'affidavit-of-cohabitation': buildAffidavitOfCohabitationHtml,
+  'waiver-of-rights':        buildWaiverOfRightsHtml,
+  'affidavit-of-undertaking': buildAffidavitOfUndertakingHtml,
+  'loan-agreement':          buildLoanAgreementHtml,
+  'memorandum-of-agreement': buildMemorandumOfAgreementHtml,
+  'independent-contractor':  buildIndependentContractorHtml,
+  'joint-venture':           buildJointVentureHtml,
+  'resignation-letter':      buildResignationLetterHtml,
+  'job-offer-letter':        buildJobOfferLetterHtml,
+  'non-compete':             buildNonCompeteHtml,
+  'deed-of-donation':        buildDeedOfDonationHtml,
+  'lease-with-option':       buildLeaseWithOptionHtml,
+  'usufruct-agreement':      buildUsufructAgreementHtml,
 }
 
 // 공통 인쇄 CSS
