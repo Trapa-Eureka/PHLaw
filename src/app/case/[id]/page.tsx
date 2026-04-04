@@ -5,13 +5,33 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
 import { extractCaseRuling } from '@/lib/extractSummary'
 import type { Jurisprudence } from '@/lib/supabase/types'
+import ShareButtons from '@/components/ShareButtons'
 
 // ─── 메타데이터 ────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = createServiceClient()
-  const { data } = await supabase.from('jurisprudence').select('title').eq('id', id).single()
-  return { title: data?.title ?? 'Case Detail — PH-Law' }
+  const { data } = await supabase.from('jurisprudence').select('title, gr_no, ponente').eq('id', id).single()
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
+  const title   = data?.title ?? 'Case Detail — PH-Law'
+  const desc    = data?.gr_no
+    ? `${data.gr_no}${data.ponente ? ` — ${data.ponente}, J.` : ''} — Philippine Supreme Court case on PH-Law.`
+    : 'Philippine Supreme Court case — Free legal research on PH-Law.'
+  return {
+    title,
+    openGraph: {
+      title:       `${title} — PH-Law`,
+      description: desc,
+      url:         `${baseUrl}/case/${id}`,
+      siteName:    'PH-Law',
+      type:        'article',
+    },
+    twitter: {
+      card:        'summary',
+      title:       `${title} — PH-Law`,
+      description: desc,
+    },
+  }
 }
 
 // ─── 헬퍼 ─────────────────────────────────────────────
@@ -130,10 +150,8 @@ export default async function CaseDetailPage({
   }
 
   // ── SNS 공유 URL ──────────────────────────────────
-  const baseUrl    = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
-  const pageUrl    = `${baseUrl}/case/${id}`
-  const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}`
-  const twShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${c.gr_no} — PH-Law`)}&url=${encodeURIComponent(pageUrl)}`
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
+  const pageUrl = `${baseUrl}/case/${id}`
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -245,24 +263,8 @@ export default async function CaseDetailPage({
             )}
           </div>
           {/* SNS 공유 */}
-          <div className="flex items-center gap-3 mt-3">
-            <span className="text-xs text-gray-400">Share:</span>
-            <a
-              href={fbShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-gray-400 hover:text-blue-600 transition-colors font-medium"
-            >
-              Facebook
-            </a>
-            <a
-              href={twShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-gray-400 hover:text-sky-500 transition-colors font-medium"
-            >
-              X (Twitter)
-            </a>
+          <div className="mt-3">
+            <ShareButtons url={pageUrl} title={c.gr_no} />
           </div>
         </div>
 

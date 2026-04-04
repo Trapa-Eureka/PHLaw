@@ -4,12 +4,32 @@ import { ExternalLink, ArrowLeft, FileText, Calendar, MapPin } from 'lucide-reac
 import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
 import type { LguOrdinance } from '@/lib/supabase/types'
+import ShareButtons from '@/components/ShareButtons'
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = createServiceClient()
-  const { data } = await supabase.from('lgu_ordinances').select('title').eq('id', id).single()
-  return { title: data?.title ?? 'Ordinance Detail — PH-Law' }
+  const { data } = await supabase.from('lgu_ordinances').select('title, lgu_name').eq('id', id).single()
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
+  const title   = data?.title ?? 'Ordinance Detail — PH-Law'
+  const desc    = data?.lgu_name
+    ? `${data.lgu_name} ordinance — Free legal research on PH-Law.`
+    : 'LGU Ordinance — Free legal research on PH-Law.'
+  return {
+    title,
+    openGraph: {
+      title:       `${title} — PH-Law`,
+      description: desc,
+      url:         `${baseUrl}/ordinance/${id}`,
+      siteName:    'PH-Law',
+      type:        'article',
+    },
+    twitter: {
+      card:        'summary',
+      title:       `${title} — PH-Law`,
+      description: desc,
+    },
+  }
 }
 
 function formatDate(d: string | null) {
@@ -37,6 +57,8 @@ export default async function OrdinanceDetailPage({ params }: { params: Promise<
   if (error || !data) notFound()
 
   const o = data as LguOrdinance
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
+  const pageUrl = `${baseUrl}/ordinance/${id}`
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -92,8 +114,8 @@ export default async function OrdinanceDetailPage({ params }: { params: Promise<
             )}
           </div>
 
-          {/* 원문 링크 */}
-          <div className="pt-4 border-t border-gray-100">
+          {/* 원문 링크 + 공유 */}
+          <div className="pt-4 border-t border-gray-100 flex items-center justify-between">
             <a
               href={o.source_url}
               target="_blank"
@@ -103,6 +125,9 @@ export default async function OrdinanceDetailPage({ params }: { params: Promise<
               <ExternalLink className="w-4 h-4" />
               View Original Source
             </a>
+          </div>
+          <div className="mt-3">
+            <ShareButtons url={pageUrl} title={o.title} />
           </div>
         </div>
 

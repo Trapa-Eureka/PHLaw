@@ -3,12 +3,32 @@ import Link from 'next/link'
 import { ExternalLink, ArrowLeft, FileText, Calendar, Building2 } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
 import type { AdminIssuance } from '@/lib/supabase/types'
+import ShareButtons from '@/components/ShareButtons'
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = createServiceClient()
-  const { data } = await supabase.from('admin_issuances').select('title').eq('id', id).single()
-  return { title: data?.title ?? 'Issuance Detail — PH-Law' }
+  const { data } = await supabase.from('admin_issuances').select('title, issuing_agency').eq('id', id).single()
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
+  const title   = data?.title ?? 'Issuance Detail — PH-Law'
+  const desc    = data?.issuing_agency
+    ? `${data.issuing_agency} issuance — Free legal research on PH-Law.`
+    : 'Administrative issuance — Free legal research on PH-Law.'
+  return {
+    title,
+    openGraph: {
+      title:       `${title} — PH-Law`,
+      description: desc,
+      url:         `${baseUrl}/issuance/${id}`,
+      siteName:    'PH-Law',
+      type:        'article',
+    },
+    twitter: {
+      card:        'summary',
+      title:       `${title} — PH-Law`,
+      description: desc,
+    },
+  }
 }
 
 function formatDate(d: string | null) {
@@ -29,6 +49,8 @@ export default async function IssuanceDetailPage({ params }: { params: Promise<{
   if (error || !data) notFound()
 
   const a = data as AdminIssuance
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
+  const pageUrl = `${baseUrl}/issuance/${id}`
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -95,8 +117,8 @@ export default async function IssuanceDetailPage({ params }: { params: Promise<{
             </div>
           )}
 
-          {/* 원문 링크 */}
-          <div className="pt-4 border-t border-gray-100">
+          {/* 원문 링크 + 공유 */}
+          <div className="pt-4 border-t border-gray-100 flex items-center justify-between">
             <a
               href={a.source_url}
               target="_blank"
@@ -106,6 +128,9 @@ export default async function IssuanceDetailPage({ params }: { params: Promise<{
               <ExternalLink className="w-4 h-4" />
               View Original Source
             </a>
+          </div>
+          <div className="mt-3">
+            <ShareButtons url={pageUrl} title={a.title} />
           </div>
         </div>
 
