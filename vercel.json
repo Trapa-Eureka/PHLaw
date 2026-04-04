@@ -5,7 +5,13 @@
   "installCommand": "npm install",
   "functions": {
     "src/app/api/**": {
-      "maxDuration": 30
+      "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/newsletter/send",
+      "schedule": "0 1 * * 1"
+    }
+  ]
 }
