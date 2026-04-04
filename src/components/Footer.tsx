@@ -7,7 +7,7 @@ export default function Footer() {
         <p className="text-xs text-gray-400">
           © {new Date().getFullYear()} PH-Law — Philippine Laws, Cases & Issuances
         </p>
-        <div className="flex items-center gap-5">
+        <div className="flex flex-wrap justify-center gap-x-5 gap-y-2">
           <Link
             href="/forms"
             className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
