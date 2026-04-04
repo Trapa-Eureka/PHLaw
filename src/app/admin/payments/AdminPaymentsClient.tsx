@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle, XCircle, Clock, RefreshCw } from 'lucide-react'
+import { CheckCircle, XCircle, Clock, RefreshCw, Mail, Loader2 } from 'lucide-react'
 
 type PaymentRow = {
   id: string
@@ -40,8 +40,30 @@ export default function AdminPaymentsClient({
   const router = useRouter()
   const [payments, setPayments] = useState<PaymentRow[]>(initialPayments)
   const [filter, setFilter]     = useState<Filter>('all')
-  const [loading, setLoading]   = useState<string | null>(null) // payment id being processed
+  const [loading, setLoading]   = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+
+  // 뉴스레터 발송 상태
+  const [nlStatus,  setNlStatus]  = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
+  const [nlResult,  setNlResult]  = useState<{ sent: number; failed: number; items: { laws: number; cases: number; issuances: number } } | null>(null)
+
+  async function handleSendNewsletter() {
+    if (!confirm('Send weekly newsletter to all subscribers now?')) return
+    setNlStatus('sending')
+    setNlResult(null)
+    try {
+      const res  = await fetch('/api/newsletter/send', { method: 'POST' })
+      const data = await res.json()
+      if (res.ok) {
+        setNlStatus('done')
+        setNlResult(data)
+      } else {
+        setNlStatus('error')
+      }
+    } catch {
+      setNlStatus('error')
+    }
+  }
 
   async function handleRefresh() {
     setRefreshing(true)
@@ -114,7 +136,18 @@ export default function AdminPaymentsClient({
             <h1 className="text-lg font-bold text-gray-900">PH-Law Admin</h1>
             <p className="text-xs text-gray-500">Payment Management</p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleSendNewsletter}
+              disabled={nlStatus === 'sending'}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50"
+            >
+              {nlStatus === 'sending'
+                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                : <Mail className="w-3.5 h-3.5" />
+              }
+              {nlStatus === 'sending' ? 'Sending…' : 'Send Newsletter'}
+            </button>
             <button
               onClick={handleRefresh}
               disabled={refreshing}
@@ -136,6 +169,26 @@ export default function AdminPaymentsClient({
       </header>
 
       <div className="max-w-5xl mx-auto px-4 py-8">
+
+        {/* 뉴스레터 발송 결과 */}
+        {nlStatus === 'done' && nlResult && (
+          <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-4 py-3 mb-5 text-xs text-green-800">
+            <span>
+              ✅ Newsletter sent to <strong>{nlResult.sent}</strong> subscriber{nlResult.sent !== 1 ? 's' : ''}
+              {nlResult.failed > 0 && ` (${nlResult.failed} failed)`}
+              &nbsp;—&nbsp;
+              Laws: {nlResult.items.laws} · Cases: {nlResult.items.cases} · Issuances: {nlResult.items.issuances}
+            </span>
+            <button onClick={() => setNlStatus('idle')} className="text-green-600 hover:text-green-900 ml-4">✕</button>
+          </div>
+        )}
+        {nlStatus === 'error' && (
+          <div className="flex items-center justify-between bg-red-50 border border-red-200 rounded-lg px-4 py-3 mb-5 text-xs text-red-800">
+            <span>❌ Failed to send newsletter. Please try again.</span>
+            <button onClick={() => setNlStatus('idle')} className="text-red-600 hover:text-red-900 ml-4">✕</button>
+          </div>
+        )}
+
         {/* Stats */}
         <div className="grid grid-cols-3 gap-4 mb-6">
           <StatCard label="Pending"  count={payments.filter(p => p.status === 'pending').length}  color="amber" />

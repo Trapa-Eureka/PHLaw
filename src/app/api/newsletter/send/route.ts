@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import nodemailer from 'nodemailer'
 import { createServiceClient } from '@/lib/supabase/server'
 
@@ -133,12 +134,15 @@ function buildEmailHtml(params: {
 // ── 메인 핸들러 ──────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  // 인증: ADMIN_SECRET (수동 호출) 또는 CRON_SECRET (Vercel Cron 자동 호출)
-  const adminSecret = req.headers.get('x-admin-secret') ?? req.nextUrl.searchParams.get('secret')
-  const cronAuth    = req.headers.get('authorization')
-  const validAdmin  = adminSecret && adminSecret === process.env.ADMIN_SECRET
-  const validCron   = cronAuth    && cronAuth    === `Bearer ${process.env.CRON_SECRET}`
-  if (!validAdmin && !validCron) {
+  // 인증: admin_session 쿠키 (대시보드) / x-admin-secret 헤더 (curl) / CRON_SECRET (Vercel Cron)
+  const cookieStore   = await cookies()
+  const sessionCookie = cookieStore.get('admin_session')?.value
+  const adminSecret   = req.headers.get('x-admin-secret') ?? req.nextUrl.searchParams.get('secret')
+  const cronAuth      = req.headers.get('authorization')
+  const validSession  = sessionCookie  && sessionCookie  === process.env.ADMIN_SECRET
+  const validAdmin    = adminSecret    && adminSecret    === process.env.ADMIN_SECRET
+  const validCron     = cronAuth       && cronAuth       === `Bearer ${process.env.CRON_SECRET}`
+  if (!validSession && !validAdmin && !validCron) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
