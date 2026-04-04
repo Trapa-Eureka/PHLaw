@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { createServiceClient } from '@/lib/supabase/server'
+import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { embedQuery } from '@/lib/embed'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
+
+const LIMIT_ANON     = 3
+const LIMIT_LOGGEDIN = 10
+
+async function hashIp(ip: string): Promise<string> {
+  const data = new TextEncoder().encode(ip + (process.env.ADMIN_SECRET ?? 'phlaw'))
+  const hash = await crypto.subtle.digest('SHA-256', data)
+  return Array.from(new Uint8Array(hash)).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('')
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,33 +24,61 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Question too long (max 500 characters).' }, { status: 400 })
     }
 
-    const supabase = createServiceClient()
+    // ── 0. 사용자 확인 + 일일 제한 체크 ─────────────────
+    const supabaseAuth = await createClient()
+    const { data: { user } } = await supabaseAuth.auth.getUser()
+
+    const rawIp  = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+                ?? req.headers.get('x-real-ip')
+                ?? '0.0.0.0'
+    const ipHash = await hashIp(rawIp)
+    const limit  = user ? LIMIT_LOGGEDIN : LIMIT_ANON
+
+    const todayStart = new Date()
+    todayStart.setHours(0, 0, 0, 0)
+
+    const service = createServiceClient()
+
+    const countQuery = user
+      ? service.from('ask_log').select('*', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', todayStart.toISOString())
+      : service.from('ask_log').select('*', { count: 'exact', head: true }).eq('ip_hash', ipHash).gte('created_at', todayStart.toISOString())
+
+    const { count } = await countQuery
+    const usedCount = count ?? 0
+
+    if (usedCount >= limit) {
+      return NextResponse.json({
+        error:      'daily_limit',
+        remaining:  0,
+        limit,
+        isLoggedIn: !!user,
+      }, { status: 429 })
+    }
 
     // ── 1. RAG: 관련 법령 + 판례 검색 ─────────────────
     const emb = await embedQuery(question)
-    let contextBlocks: string[] = []
-    let citations: { type: string; id: string; title: string; refNo: string | null }[] = []
+    const contextBlocks: string[] = []
+    const citations: { type: string; id: string; title: string; refNo: string | null }[] = []
 
     if (emb) {
       const embStr = `[${emb.join(',')}]`
 
       const [lawsRes, casesRes] = await Promise.allSettled([
-        supabase.rpc('match_laws', {
+        service.rpc('match_laws', {
           query_embedding: embStr,
           match_count:     3,
           match_threshold: 0.3,
         }),
-        supabase.rpc('match_jurisprudence', {
+        service.rpc('match_jurisprudence', {
           query_embedding: embStr,
           match_count:     3,
           match_threshold: 0.3,
         }),
       ])
 
-      // 법령 컨텍스트 — match_laws는 id/title/similarity만 반환하므로 raw_text 별도 조회
       const lawRows = lawsRes.status === 'fulfilled' ? (lawsRes.value.data ?? []) as { id: string; title: string; republic_act_no?: string; similarity: number }[] : []
       if (lawRows.length > 0) {
-        const { data: lawDetails } = await supabase
+        const { data: lawDetails } = await service
           .from('laws')
           .select('id, title, republic_act_no, raw_text')
           .in('id', lawRows.map(l => l.id))
@@ -54,7 +91,6 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // 판례 컨텍스트
       const caseRows = casesRes.status === 'fulfilled' ? (casesRes.value.data ?? []) as { id: string; title: string; gr_no: string; similarity: number }[] : []
       for (const c of caseRows) {
         contextBlocks.push(`[CASE] ${c.gr_no} — ${c.title}`)
@@ -85,10 +121,21 @@ Keep answers under 300 words. Cite specific laws or cases when relevant.`
 
     const answer = message.content[0].type === 'text' ? message.content[0].text : ''
 
+    // ── 3. 사용 기록 저장 (fire-and-forget) ────────────
+    service.from('ask_log').insert({
+      user_id: user?.id ?? null,
+      ip_hash: user ? null : ipHash,
+    }).then(() => {}).catch(() => {})
+
+    const remaining = limit - usedCount - 1
+
     return NextResponse.json({
       answer,
-      citations: citations.slice(0, 4),
+      citations:  citations.slice(0, 4),
       hasContext: contextBlocks.length > 0,
+      remaining,
+      limit,
+      isLoggedIn: !!user,
     })
 
   } catch (err) {

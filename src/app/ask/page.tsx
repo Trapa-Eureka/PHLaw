@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Send, Scale, FileText, Lightbulb, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, Send, Scale, FileText, Lightbulb, AlertTriangle, LogIn } from 'lucide-react'
 
 type Citation = { type: 'law' | 'case'; id: string; title: string; refNo: string | null }
 
@@ -22,6 +22,10 @@ export default function AskPage() {
   const [loading, setLoading]     = useState(false)
   const [error, setError]         = useState('')
   const [asked, setAsked]         = useState(false)
+  const [remaining, setRemaining] = useState<number | null>(null)
+  const [limit, setLimit]         = useState<number>(3)
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [limitReached, setLimitReached] = useState(false)
 
   async function handleAsk() {
     if (!question.trim() || loading) return
@@ -30,19 +34,29 @@ export default function AskPage() {
     setAnswer('')
     setCitations([])
     setAsked(true)
+    setLimitReached(false)
 
     try {
-      const res = await fetch('/api/ask', {
+      const res  = await fetch('/api/ask', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ question: question.trim() }),
       })
       const data = await res.json()
-      if (!res.ok) {
+
+      if (res.status === 429 && data.error === 'daily_limit') {
+        setLimitReached(true)
+        setLimit(data.limit ?? 3)
+        setIsLoggedIn(data.isLoggedIn ?? false)
+        setRemaining(0)
+      } else if (!res.ok) {
         setError(data.error ?? 'Something went wrong.')
       } else {
         setAnswer(data.answer)
         setCitations(data.citations ?? [])
+        setRemaining(data.remaining ?? null)
+        setLimit(data.limit ?? 3)
+        setIsLoggedIn(data.isLoggedIn ?? false)
       }
     } catch {
       setError('Network error. Please try again.')
@@ -90,6 +104,42 @@ export default function AskPage() {
             <strong>Not legal advice.</strong> AI answers are for general information only. For your specific situation, consult a licensed Philippine attorney.
           </p>
         </div>
+
+        {/* 일일 제한 도달 시 CTA */}
+        {limitReached && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-5 mb-6">
+            <div className="flex items-center gap-2 mb-2">
+              <LogIn className="w-4 h-4 text-blue-600" />
+              <p className="text-sm font-semibold text-blue-800">
+                {isLoggedIn
+                  ? `You've used all ${limit} free questions today.`
+                  : `You've used all ${limit} free questions today.`}
+              </p>
+            </div>
+            <p className="text-xs text-blue-700 mb-4 leading-relaxed">
+              {isLoggedIn
+                ? 'Your daily allowance resets at midnight. Come back tomorrow for more questions.'
+                : `Sign up for free to get ${LIMIT_LOGGEDIN} questions per day — more than 3× the free limit.`}
+            </p>
+            {!isLoggedIn && (
+              <div className="flex gap-2">
+                <Link
+                  href="/signup"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Sign up — it&apos;s free
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-blue-300 text-blue-700 text-xs font-medium hover:bg-blue-100 transition-colors"
+                >
+                  Log in
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 질문 입력 */}
         <div className="bg-white rounded-xl border border-gray-200 p-4 mb-6">
@@ -163,6 +213,28 @@ export default function AskPage() {
               <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{answer}</p>
             </div>
 
+            {/* 남은 횟수 표시 */}
+            {remaining !== null && (
+              <div className={`flex items-center justify-between rounded-lg px-4 py-2.5 text-xs ${
+                remaining === 0
+                  ? 'bg-orange-50 border border-orange-200 text-orange-700'
+                  : remaining === 1
+                    ? 'bg-yellow-50 border border-yellow-200 text-yellow-700'
+                    : 'bg-gray-50 border border-gray-200 text-gray-500'
+              }`}>
+                <span>
+                  {remaining === 0
+                    ? `Today's free questions used up (${limit}/${limit})`
+                    : `${remaining} free question${remaining !== 1 ? 's' : ''} remaining today`}
+                </span>
+                {!isLoggedIn && (
+                  <Link href="/signup" className="font-medium underline underline-offset-2 hover:opacity-80 ml-3 shrink-0">
+                    Sign up for {LIMIT_LOGGEDIN}/day →
+                  </Link>
+                )}
+              </div>
+            )}
+
             {/* 인용 법령/판례 */}
             {citations.length > 0 && (
               <div>
@@ -175,7 +247,7 @@ export default function AskPage() {
                       className="flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2.5 hover:border-blue-300 hover:shadow-sm transition-all"
                     >
                       {c.type === 'law'
-                        ? <Scale className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+                        ? <Scale    className="w-3.5 h-3.5 text-blue-500  shrink-0 mt-0.5" />
                         : <FileText className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" />
                       }
                       <div className="min-w-0">
@@ -194,7 +266,7 @@ export default function AskPage() {
 
             {/* 다시 질문 */}
             <button
-              onClick={() => { setAsked(false); setAnswer(''); setCitations([]); setQuestion('') }}
+              onClick={() => { setAsked(false); setAnswer(''); setCitations([]); setQuestion(''); setRemaining(null) }}
               className="text-xs text-gray-400 hover:text-blue-600 transition-colors"
             >
               ← Ask another question
@@ -205,3 +277,5 @@ export default function AskPage() {
     </div>
   )
 }
+
+const LIMIT_LOGGEDIN = 10

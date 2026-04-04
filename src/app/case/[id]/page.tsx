@@ -129,6 +129,12 @@ export default async function CaseDetailPage({
     relatedCases = ((rc ?? []) as MatchedCase[]).filter(r => r.id !== id).slice(0, 3)
   }
 
+  // ── SNS 공유 URL ──────────────────────────────────
+  const baseUrl    = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
+  const pageUrl    = `${baseUrl}/case/${id}`
+  const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}`
+  const twShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${c.gr_no} — PH-Law`)}&url=${encodeURIComponent(pageUrl)}`
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-8">
@@ -237,6 +243,26 @@ export default async function CaseDetailPage({
                 Compare
               </Link>
             )}
+          </div>
+          {/* SNS 공유 */}
+          <div className="flex items-center gap-3 mt-3">
+            <span className="text-xs text-gray-400">Share:</span>
+            <a
+              href={fbShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-gray-400 hover:text-blue-600 transition-colors font-medium"
+            >
+              Facebook
+            </a>
+            <a
+              href={twShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-gray-400 hover:text-sky-500 transition-colors font-medium"
+            >
+              X (Twitter)
+            </a>
           </div>
         </div>
 

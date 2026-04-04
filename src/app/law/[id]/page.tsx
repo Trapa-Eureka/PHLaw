@@ -163,6 +163,13 @@ export default async function LawDetailPage({
   // ── TL;DR 요약 ────────────────────────────────────
   const tldr = extractLawSummary(l.raw_text ?? l.markdown_content)
 
+  // ── SNS 공유 URL ──────────────────────────────────
+  const baseUrl    = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
+  const pageUrl    = `${baseUrl}/law/${id}`
+  const shareText  = l.short_title ?? l.title
+  const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}`
+  const twShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${shareText} — PH-Law`)}&url=${encodeURIComponent(pageUrl)}`
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-8">
@@ -242,33 +249,55 @@ export default async function LawDetailPage({
           </div>
 
           {/* Compare 버튼 */}
-          <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
-            <a
-              href={l.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 transition-colors"
-            >
-              <ExternalLink className="w-4 h-4" />
-              View Original Source
-            </a>
-            {compare_a ? (
-              <Link
-                href={`/compare?a=${compare_a}&type_a=${compare_type ?? 'law'}&b=${id}&type_b=law`}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1.5 transition-all"
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="flex items-center justify-between mb-3">
+              <a
+                href={l.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 transition-colors"
               >
-                <GitCompare className="w-3.5 h-3.5" />
-                Select as Document B
-              </Link>
-            ) : (
-              <Link
-                href={`/compare?a=${id}&type_a=law`}
-                className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-blue-600 border border-gray-200 hover:border-blue-300 rounded-lg px-3 py-1.5 transition-all"
+                <ExternalLink className="w-4 h-4" />
+                View Original Source
+              </a>
+              {compare_a ? (
+                <Link
+                  href={`/compare?a=${compare_a}&type_a=${compare_type ?? 'law'}&b=${id}&type_b=law`}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1.5 transition-all"
+                >
+                  <GitCompare className="w-3.5 h-3.5" />
+                  Select as Document B
+                </Link>
+              ) : (
+                <Link
+                  href={`/compare?a=${id}&type_a=law`}
+                  className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-blue-600 border border-gray-200 hover:border-blue-300 rounded-lg px-3 py-1.5 transition-all"
+                >
+                  <GitCompare className="w-3.5 h-3.5" />
+                  Compare
+                </Link>
+              )}
+            </div>
+            {/* SNS 공유 */}
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-gray-400">Share:</span>
+              <a
+                href={fbShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-gray-400 hover:text-blue-600 transition-colors font-medium"
               >
-                <GitCompare className="w-3.5 h-3.5" />
-                Compare
-              </Link>
-            )}
+                Facebook
+              </a>
+              <a
+                href={twShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-gray-400 hover:text-sky-500 transition-colors font-medium"
+              >
+                X (Twitter)
+              </a>
+            </div>
           </div>
         </div>
 
