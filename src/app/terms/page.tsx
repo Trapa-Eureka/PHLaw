@@ -30,8 +30,8 @@ const sections = [
   },
   {
     id: '5',
-    title: '5. Document Templates (Future Feature)',
-    body: 'PH-Law may in the future offer AI-generated document templates (contract templates, complaint forms, legal instruments). Any such templates are provided as general starting points only, are not tailored to your specific legal situation, may not reflect current legal requirements, and should be reviewed by a licensed Philippine attorney before use. They do not create an attorney-client relationship. PH-Law expressly disclaims all liability arising from reliance on any generated templates.',
+    title: '5. Document Templates',
+    body: 'PH-Law offers 15 downloadable legal document templates based on Philippine law (including residential and commercial leases, employment contracts, deeds of sale, powers of attorney, NDAs, board resolutions, and more). These templates are provided as general starting points only, are not tailored to your specific legal situation, may not reflect the most current legal requirements, and should be reviewed by a licensed Philippine attorney before signing or use. They do not create an attorney-client relationship. PH-Law expressly disclaims all liability arising from reliance on any template document.',
   },
   {
     id: '6',

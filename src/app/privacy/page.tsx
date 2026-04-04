@@ -22,7 +22,7 @@ const sections = [
       },
       {
         title: 'Payment Records',
-        body: 'When you purchase a legal form, we collect your GCash reference number, the form type requested, and the transaction amount. We do not collect or store credit card or full GCash account credentials.',
+        body: 'When you purchase a legal form template (one of 15 available types), we collect your GCash reference number, the form type requested, and the transaction amount. We do not collect or store credit card or full GCash account credentials.',
       },
       {
         title: 'Usage Data',

@@ -64,11 +64,15 @@ export default function HowToUsePage() {
               ))}
             </div>
           </div>
-          <ul className="space-y-1.5 text-sm text-gray-600">
+          <ul className="space-y-1.5 text-sm text-gray-600 mb-4">
             <li className="flex gap-2"><span className="text-blue-500 shrink-0">→</span><span><strong>Natural language works:</strong> "landlord cannot enter without consent" finds relevant laws even without exact wording.</span></li>
             <li className="flex gap-2"><span className="text-blue-500 shrink-0">→</span><span><strong>Exact retrieval:</strong> <code className="bg-gray-100 px-1 rounded text-xs">RA 9262</code> returns the Anti-VAWC Act directly.</span></li>
             <li className="flex gap-2"><span className="text-blue-500 shrink-0">→</span><span><strong>Broader terms:</strong> try <code className="bg-gray-100 px-1 rounded text-xs">employment</code> to discover multiple related laws and cases.</span></li>
           </ul>
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+            <p className="text-xs font-semibold text-blue-700 mb-1">Autocomplete</p>
+            <p className="text-xs text-blue-800">As you type, matching law names and case titles appear in a dropdown. Use arrow keys to navigate, Enter to jump directly to a document, Escape to close.</p>
+          </div>
         </section>
 
         {/* ── By Type ──────────────────────────────────────── */}
@@ -114,11 +118,11 @@ export default function HowToUsePage() {
 
         {/* ── TL;DR ────────────────────────────────────────── */}
         <section className="mb-10">
-          <SectionHeader icon={Lightbulb} title="TL;DR Summary" />
+          <SectionHeader icon={Lightbulb} title="Law Detail Page Features" />
           <p className="text-sm text-gray-600 mb-3">
             Every law and case detail page shows an automatic <strong>TL;DR</strong> summary at the top — so you can quickly assess relevance before reading the full text.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
               <p className="text-xs font-semibold text-blue-700 mb-1">For Laws</p>
               <p className="text-xs text-blue-800">Extracts the WHEREAS clause — the legislative intent and purpose of the law.</p>
@@ -126,6 +130,16 @@ export default function HowToUsePage() {
             <div className="bg-green-50 border border-green-200 rounded-lg p-3">
               <p className="text-xs font-semibold text-green-700 mb-1">For Cases</p>
               <p className="text-xs text-green-800">Extracts the WHEREFORE ruling — the Supreme Court's actual decision and order.</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-white border border-gray-200 rounded-lg p-3">
+              <p className="text-xs font-semibold text-gray-700 mb-1">Amendment Timeline</p>
+              <p className="text-xs text-gray-500">Visual vertical timeline showing a law's legislative history — enactment (blue), amendments (yellow), repeal (red), in force (green).</p>
+            </div>
+            <div className="bg-white border border-gray-200 rounded-lg p-3">
+              <p className="text-xs font-semibold text-gray-700 mb-1">Citation Network</p>
+              <p className="text-xs text-gray-500">"Cases Citing This Law" — reverse-lookup of Supreme Court decisions that cited the law. Up to 10 most recent cases, each linking to the full decision.</p>
             </div>
           </div>
         </section>
@@ -193,19 +207,31 @@ export default function HowToUsePage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50">
                 <tr>
+                  <th className="text-left px-4 py-2 text-xs font-semibold text-gray-500">Category</th>
                   <th className="text-left px-4 py-2 text-xs font-semibold text-gray-500">Form</th>
                   <th className="text-left px-4 py-2 text-xs font-semibold text-gray-500">Price</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {[
-                  ['Residential Lease Agreement', '₱149'],
-                  ['Employment Contract', '₱199'],
-                  ['Special Power of Attorney', '₱199'],
-                  ['Demand Letter', '₱149'],
-                  ['Deed of Absolute Sale', '₱299'],
-                ].map(([form, price]) => (
+                  ['Property', 'Residential Lease Agreement', '₱149'],
+                  ['Property', 'Commercial Lease Agreement', '₱199'],
+                  ['Property', 'Deed of Absolute Sale', '₱299'],
+                  ['Property', 'Contract to Sell', '₱299'],
+                  ['Employment', 'Employment Contract', '₱199'],
+                  ['Employment', 'Service Agreement (Freelancer)', '₱199'],
+                  ['Legal', 'Special Power of Attorney', '₱199'],
+                  ['Legal', 'Demand Letter', '₱149'],
+                  ['Legal', 'Affidavit of Loss', '₱99'],
+                  ['Legal', 'Promissory Note', '₱99'],
+                  ['Legal', 'Barangay Complaint', '₱99'],
+                  ['Business', 'NDA', '₱149'],
+                  ['Business', "Secretary's Certificate", '₱149'],
+                  ['Business', 'Board Resolution', '₱149'],
+                  ['Business', 'Partnership Agreement', '₱249'],
+                ].map(([cat, form, price]) => (
                   <tr key={form}>
+                    <td className="px-4 py-2 text-gray-400 text-xs">{cat}</td>
                     <td className="px-4 py-2 text-gray-700">{form}</td>
                     <td className="px-4 py-2 text-gray-500 font-mono">{price}</td>
                   </tr>
