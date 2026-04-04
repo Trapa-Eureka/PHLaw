@@ -122,10 +122,10 @@ Keep answers under 300 words. Cite specific laws or cases when relevant.`
     const answer = message.content[0].type === 'text' ? message.content[0].text : ''
 
     // ── 3. 사용 기록 저장 (fire-and-forget) ────────────
-    service.from('ask_log').insert({
+    void service.from('ask_log').insert({
       user_id: user?.id ?? null,
       ip_hash: user ? null : ipHash,
-    }).then(() => {}).catch(() => {})
+    })
 
     const remaining = limit - usedCount - 1
 
