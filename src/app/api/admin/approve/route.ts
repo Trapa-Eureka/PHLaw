@@ -82,7 +82,7 @@ async function sendUserApprovalEmail({
   requestId: string
 }) {
   const resendKey = process.env.RESEND_API_KEY
-  const baseUrl   = process.env.NEXT_PUBLIC_BASE_URL ?? 'http://localhost:3000'
+  const baseUrl   = (process.env.NEXT_PUBLIC_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '')
 
   if (!resendKey) {
     console.log(`[USER APPROVAL] ${userEmail} — ${formType} approved. Account: ${baseUrl}/account`)

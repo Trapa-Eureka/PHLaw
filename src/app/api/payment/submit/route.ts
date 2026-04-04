@@ -64,14 +64,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Failed to save payment request.' }, { status: 500 })
     }
 
-    // ── 5. 운영자 이메일 알림 ──────────────────────────────
-    await sendAdminNotification({
+    // ── 5. 운영자 이메일 알림 (fire-and-forget — 응답 지연 방지) ─────
+    sendAdminNotification({
       requestId: inserted.id,
       formType:  template.title,
       price:     template.price,
       gcashRef:  gcashRefClean,
       userEmail: user.email ?? '',
-    })
+    }).catch(e => console.error('[payment/submit] notification error:', e))
 
     return NextResponse.json({ success: true, requestId: inserted.id })
 
@@ -94,7 +94,7 @@ async function sendAdminNotification({
   const gmailPassword = process.env.GMAIL_APP_PASSWORD
   const adminEmail    = process.env.ADMIN_EMAIL ?? '1982gaya@gmail.com'
   const adminSecret   = process.env.ADMIN_SECRET ?? ''
-  const baseUrl       = process.env.NEXT_PUBLIC_BASE_URL ?? 'http://localhost:3000'
+  const baseUrl       = (process.env.NEXT_PUBLIC_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '')
 
   if (!gmailUser || !gmailPassword) {
     console.log(`[ADMIN ALERT] New payment:
@@ -112,6 +112,9 @@ async function sendAdminNotification({
       user: gmailUser,
       pass: gmailPassword,
     },
+    connectionTimeout: 5000,
+    greetingTimeout:   5000,
+    socketTimeout:     10000,
   })
 
   try {
