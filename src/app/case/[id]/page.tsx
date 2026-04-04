@@ -6,6 +6,7 @@ import { cleanLegalText } from '@/lib/cleanText'
 import { extractCaseRuling } from '@/lib/extractSummary'
 import type { Jurisprudence } from '@/lib/supabase/types'
 import ShareButtons from '@/components/ShareButtons'
+import AdUnit from '@/components/AdUnit'
 
 // ─── 메타데이터 ────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -278,6 +279,13 @@ export default async function CaseDetailPage({
             </div>
           </div>
         )}
+
+        {/* 광고 */}
+        <AdUnit
+          slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_DETAIL ?? ''}
+          format="auto"
+          className="mb-6 rounded-xl border border-gray-100 bg-white px-2 py-1 min-h-[90px]"
+        />
 
         {/* 본문 */}
         <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">

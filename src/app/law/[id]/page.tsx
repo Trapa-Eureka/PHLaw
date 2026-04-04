@@ -6,6 +6,7 @@ import { cleanLegalText } from '@/lib/cleanText'
 import { extractLawSummary } from '@/lib/extractSummary'
 import type { Law, LawChunk } from '@/lib/supabase/types'
 import ShareButtons from '@/components/ShareButtons'
+import AdUnit from '@/components/AdUnit'
 
 // ─── 메타데이터 ────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -311,6 +312,13 @@ export default async function LawDetailPage({
             </div>
           </div>
         )}
+
+        {/* 광고 */}
+        <AdUnit
+          slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_DETAIL ?? ''}
+          format="auto"
+          className="mb-6 rounded-xl border border-gray-100 bg-white px-2 py-1 min-h-[90px]"
+        />
 
         {/* 개정 타임라인 */}
         {hasHistory && (

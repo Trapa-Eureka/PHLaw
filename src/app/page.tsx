@@ -7,6 +7,7 @@ import SearchBar from '@/components/SearchBar'
 import SearchResultCard from '@/components/SearchResultCard'
 import UpdatesFeed from '@/components/UpdatesFeed'
 import Pagination from '@/components/Pagination'
+import AdUnit from '@/components/AdUnit'
 import { GitCompare } from 'lucide-react'
 import type { LawCategory, SearchResult } from '@/lib/supabase/types'
 import { TOPICS } from '@/data/topics'
@@ -297,15 +298,25 @@ function HomeContent() {
                 )}
               </div>
               <div className="flex flex-col gap-3">
-                {results.map((r) => (
-                  <SearchResultCard
-                    key={r.id}
-                    result={r}
-                    compareChecked={compareItems.some(c => c.id === r.id)}
-                    onCompareToggle={() => handleCompareToggle(r)}
-                    compareA={compareA || undefined}
-                    compareAType={compareAType || undefined}
-                  />
+                {results.map((r, i) => (
+                  <>
+                    <SearchResultCard
+                      key={r.id}
+                      result={r}
+                      compareChecked={compareItems.some(c => c.id === r.id)}
+                      onCompareToggle={() => handleCompareToggle(r)}
+                      compareA={compareA || undefined}
+                      compareAType={compareAType || undefined}
+                    />
+                    {i === 2 && (
+                      <AdUnit
+                        key="ad-search"
+                        slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_SEARCH ?? ''}
+                        format="auto"
+                        className="rounded-xl border border-gray-100 bg-white px-2 py-1 min-h-[90px]"
+                      />
+                    )}
+                  </>
                 ))}
               </div>
               {results.length === 0 && (
