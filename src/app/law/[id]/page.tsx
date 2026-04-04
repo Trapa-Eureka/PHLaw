@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ExternalLink, ArrowLeft, FileText, Calendar, Globe, AlertTriangle, History, GitCompare, Lightbulb } from 'lucide-react'
+import { ExternalLink, ArrowLeft, FileText, Calendar, Globe, AlertTriangle, History, GitCompare, Lightbulb, Bookmark } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
 import { extractLawSummary } from '@/lib/extractSummary'
@@ -141,6 +141,22 @@ export default async function LawDetailPage({
     relatedCases = ((rc ?? []) as MatchedCase[]).slice(0, 3)
   }
 
+  // ── 이 법을 인용한 판례 (역방향 인용) ──────────────
+  type CitingCase = { id: string; title: string; gr_no: string; date_promulgated: string | null }
+  let citingCases: CitingCase[] = []
+
+  // republic_act_no에서 숫자만 추출 → cited_laws 배열에서 contains 검색
+  const raNum = (l.republic_act_no ?? '').match(/\d+/)?.[0]
+  if (raNum) {
+    const { data: citing } = await supabase
+      .from('jurisprudence')
+      .select('id, title, gr_no, date_promulgated')
+      .contains('cited_laws', [raNum])
+      .order('date_promulgated', { ascending: false })
+      .limit(10)
+    citingCases = (citing ?? []) as CitingCase[]
+  }
+
   // ── 개정 이력 ────────────────────────────────────
   const hasHistory = (l.amended_by?.length ?? 0) > 0 || !!l.repealed_by
 
@@ -267,32 +283,48 @@ export default async function LawDetailPage({
           </div>
         )}
 
-        {/* 개정 이력 */}
+        {/* 개정 타임라인 */}
         {hasHistory && (
           <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
-            <h2 className="text-base font-semibold text-gray-800 mb-4 flex items-center gap-2">
+            <h2 className="text-base font-semibold text-gray-800 mb-5 flex items-center gap-2">
               <History className="w-4 h-4 text-yellow-500" />
-              Amendment History
+              Amendment Timeline
             </h2>
-            {l.repealed_by && (
-              <div className="mb-3">
-                <span className="text-xs font-bold uppercase tracking-wide text-red-600">Repealed By</span>
-                <p className="mt-1 text-sm text-gray-700">{l.repealed_by}</p>
+            <div className="relative pl-6 border-l-2 border-gray-200 space-y-5">
+              {/* 원본 제정 */}
+              <div className="relative">
+                <div className="absolute -left-[25px] top-0.5 w-3 h-3 rounded-full bg-blue-500 ring-2 ring-white" />
+                <p className="text-xs font-bold uppercase tracking-wide text-blue-600 mb-0.5">Enacted</p>
+                <p className="text-sm text-gray-800 font-medium">{l.title}</p>
+                {l.date_enacted && <p className="text-xs text-gray-400 mt-0.5">{formatDate(l.date_enacted)}</p>}
               </div>
-            )}
-            {(l.amended_by?.length ?? 0) > 0 && (
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wide text-yellow-600">Amended By</span>
-                <ul className="mt-2 space-y-1">
-                  {l.amended_by!.map((a, i) => (
-                    <li key={i} className="text-sm text-gray-700 flex items-center gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 shrink-0" />
-                      {a}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+
+              {/* 개정 이력 */}
+              {l.amended_by?.map((a, i) => (
+                <div key={i} className="relative">
+                  <div className="absolute -left-[25px] top-0.5 w-3 h-3 rounded-full bg-yellow-400 ring-2 ring-white" />
+                  <p className="text-xs font-bold uppercase tracking-wide text-yellow-600 mb-0.5">Amended</p>
+                  <p className="text-sm text-gray-700">{a}</p>
+                </div>
+              ))}
+
+              {/* 폐지 */}
+              {l.repealed_by && (
+                <div className="relative">
+                  <div className="absolute -left-[25px] top-0.5 w-3 h-3 rounded-full bg-red-500 ring-2 ring-white" />
+                  <p className="text-xs font-bold uppercase tracking-wide text-red-600 mb-0.5">Repealed</p>
+                  <p className="text-sm text-gray-700">{l.repealed_by}</p>
+                </div>
+              )}
+
+              {/* 현재 상태 */}
+              {l.status === 'active' && (
+                <div className="relative">
+                  <div className="absolute -left-[25px] top-0.5 w-3 h-3 rounded-full bg-green-500 ring-2 ring-white" />
+                  <p className="text-xs font-bold uppercase tracking-wide text-green-600">Currently in force</p>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -322,7 +354,39 @@ export default async function LawDetailPage({
           )}
         </div>
 
-        {/* 관련 판례 */}
+        {/* 이 법을 인용한 판례 (역방향 인용) */}
+        {citingCases.length > 0 && (
+          <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+            <h2 className="text-base font-semibold text-gray-800 mb-4 flex items-center gap-2">
+              <Bookmark className="w-4 h-4 text-green-500" />
+              Cases Citing This Law
+              <span className="text-xs font-normal text-gray-400 ml-1">({citingCases.length})</span>
+            </h2>
+            <div className="space-y-2">
+              {citingCases.map(cc => (
+                <Link
+                  key={cc.id}
+                  href={`/case/${cc.id}`}
+                  className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-gray-100 hover:border-green-300 hover:bg-green-50/50 transition-all group"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-gray-800 group-hover:text-green-700 truncate transition-colors">
+                      {cc.title}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-xs font-mono text-gray-500">{cc.gr_no}</p>
+                    {cc.date_promulgated && (
+                      <p className="text-xs text-gray-400">{cc.date_promulgated.slice(0, 10)}</p>
+                    )}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 관련 판례 (시맨틱) */}
         {relatedCases.length > 0 && (
           <div className="mb-6">
             <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Related Cases</h2>
