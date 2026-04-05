@@ -213,11 +213,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'AI analysis failed. Please try again.' }, { status: 500 })
     }
 
-    // 사용 기록 저장 (fire-and-forget)
-    void service.from('contract_review_log').insert({
+    // 사용 기록 저장 (await — 실패 시 로그만 남기고 결과는 반환)
+    const { error: logErr } = await service.from('contract_review_log').insert({
       user_id: user?.id ?? null,
       ip_hash: user ? null : ipHash,
     })
+    if (logErr) console.error('[contract-review] log insert failed:', logErr)
 
     const remaining = limit - usedCount - 1
 
