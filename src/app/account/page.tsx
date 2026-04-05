@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, FileText, Clock, CheckCircle, XCircle, LogOut, ShieldCheck, AlertTriangle, ChevronRight } from 'lucide-react'
+import { ArrowLeft, FileText, Clock, CheckCircle, XCircle, LogOut, ShieldCheck, AlertTriangle, ChevronRight, Lightbulb } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { FORM_TEMPLATES } from '@/data/formTemplates'
@@ -9,6 +9,14 @@ import DownloadButton from '@/components/DownloadButton'
 import type { FormValues } from '@/lib/formRenderer'
 
 export const metadata = { title: 'My Account — PH-Law' }
+
+type AskHistory = {
+  id:         string
+  question:   string
+  answer:     string
+  citations:  { type: string; id: string; title: string; refNo: string | null }[]
+  created_at: string
+}
 
 type ComplianceCheck = {
   id:          string
@@ -56,7 +64,7 @@ export default async function AccountPage() {
   if (!user) redirect('/login?next=/account')
 
   const service = createServiceClient()
-  const [{ data: payments }, { data: complianceHistory }] = await Promise.all([
+  const [{ data: payments }, { data: complianceHistory }, { data: askHistoryData }] = await Promise.all([
     service
       .from('payment_requests')
       .select('id, form_type, price, gcash_ref, form_data, status, created_at, approved_at')
@@ -68,10 +76,17 @@ export default async function AccountPage() {
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
+    service
+      .from('ask_history')
+      .select('id, question, answer, citations, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(20),
   ])
 
   const paymentList      = (payments         ?? []) as PaymentRequest[]
   const complianceChecks = (complianceHistory ?? []) as ComplianceCheck[]
+  const askHistory       = (askHistoryData    ?? []) as AskHistory[]
   const userName = (user.user_metadata?.full_name as string) ?? user.email?.split('@')[0] ?? 'User'
 
   return (
@@ -117,6 +132,47 @@ export default async function AccountPage() {
             </div>
           </div>
         </div>
+
+        {/* Ask AI 이력 */}
+        <section className="mb-8">
+          <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4 flex items-center gap-2">
+            <Lightbulb className="w-4 h-4" />
+            Ask AI History
+          </h3>
+
+          {askHistory.length === 0 ? (
+            <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
+              <Lightbulb className="w-8 h-8 text-gray-300 mx-auto mb-3" />
+              <p className="text-sm text-gray-400 mb-4">No questions asked yet.</p>
+              <Link href="/ask" className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline">
+                Ask a legal question →
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {askHistory.map(h => (
+                <Link
+                  key={h.id}
+                  href={`/ask/history/${h.id}`}
+                  className="block bg-white rounded-xl border border-gray-200 p-5 hover:border-blue-300 hover:shadow-sm transition-all group"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-gray-900 line-clamp-2 mb-1">
+                        {h.question}
+                      </p>
+                      <p className="text-xs text-gray-400 line-clamp-2 leading-relaxed">
+                        {h.answer}
+                      </p>
+                      <p className="text-xs text-gray-300 mt-1.5">{formatDate(h.created_at)}</p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-500 flex-shrink-0 mt-1 transition-colors" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Compliance Check 이력 */}
         <section className="mb-8">

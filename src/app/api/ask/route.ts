@@ -139,11 +139,29 @@ Keep answers under 300 words. Cite specific laws or cases when relevant.`
 
     const answer = message.content[0].type === 'text' ? message.content[0].text : ''
 
-    // ── 3. 사용 기록 저장 (fire-and-forget) ────────────
-    void service.from('ask_log').insert({
+    // ── 3. 사용 기록 저장 (awaited — fire-and-forget는 서버리스에서 미실행)
+    const { error: logErr } = await service.from('ask_log').insert({
       user_id: user?.id ?? null,
       ip_hash: user ? null : ipHash,
     })
+    if (logErr) console.error('[/api/ask] log insert failed:', logErr)
+
+    // 로그인 유저 히스토리 저장
+    let savedId: string | null = null
+    if (user) {
+      const { data: saved, error: histErr } = await service
+        .from('ask_history')
+        .insert({
+          user_id:  user.id,
+          question: question.trim(),
+          answer,
+          citations: citations.slice(0, 4),
+        })
+        .select('id')
+        .single()
+      if (histErr) console.error('[/api/ask] history save failed:', histErr)
+      else savedId = saved?.id ?? null
+    }
 
     const remaining = limit - usedCount - 1
 
@@ -154,6 +172,7 @@ Keep answers under 300 words. Cite specific laws or cases when relevant.`
       remaining,
       limit,
       isLoggedIn: !!user,
+      savedId,
     })
 
   } catch (err) {

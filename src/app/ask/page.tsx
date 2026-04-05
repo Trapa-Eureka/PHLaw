@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -57,6 +57,22 @@ export default function AskPage() {
   const [limit, setLimit] = useState<number>(3);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
+  const [quotaLoading, setQuotaLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/ask/quota", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.remaining !== null) {
+          setRemaining(data.remaining);
+          setLimit(data.limit ?? 3);
+          setIsLoggedIn(data.isLoggedIn ?? false);
+          if (data.remaining === 0) setLimitReached(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setQuotaLoading(false));
+  }, []);
 
   const [images, setImages] = useState<ImageFile[]>([]);
   const [imageErrors, setImageErrors] = useState<string[]>([]);
@@ -233,6 +249,23 @@ export default function AskPage() {
 
         {/* 질문 입력 */}
         <div className="bg-white rounded-xl border border-gray-200 p-4 mb-6">
+          {/* Quota 배지 — 로딩 완료 후 & 횟수 정보 있을 때만 표시 */}
+          {!quotaLoading && remaining !== null && !limitReached && (
+            <div className="flex justify-end mb-3">
+              <span className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full ${
+                remaining === 0
+                  ? "bg-red-100 text-red-700"
+                  : remaining === 1
+                    ? "bg-amber-100 text-amber-700"
+                    : "bg-gray-100 text-gray-500"
+              }`}>
+                <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
+                {isLoggedIn
+                  ? `${remaining} question${remaining !== 1 ? "s" : ""} left today`
+                  : `${remaining} question${remaining !== 1 ? "s" : ""} left today · guest`}
+              </span>
+            </div>
+          )}
           <textarea
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
