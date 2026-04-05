@@ -104,247 +104,232 @@ function RiskCard({ item, index }: { item: RiskItem; index: number }) {
 
 // ─── PDF download ─────────────────────────────────────────────────────────────
 
+function bufToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf)
+  let bin = ''
+  for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i])
+  return btoa(bin)
+}
+
 async function downloadPDF(result: ReviewResult, filename: string) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
 
-  const PAGE_W = 210;
-  const PAGE_H = 297;
-  const MARGIN = 18;
-  const CONTENT = PAGE_W - MARGIN * 2;
-  let y = MARGIN;
+  // ── Noto Sans 폰트 등록 ──
+  const [regBuf, boldBuf] = await Promise.all([
+    fetch('/fonts/NotoSans-Regular.ttf').then(r => r.arrayBuffer()),
+    fetch('/fonts/NotoSans-Bold.ttf').then(r => r.arrayBuffer()),
+  ])
+  doc.addFileToVFS('NotoSans-Regular.ttf', bufToBase64(regBuf))
+  doc.addFileToVFS('NotoSans-Bold.ttf',    bufToBase64(boldBuf))
+  doc.addFont('NotoSans-Regular.ttf', 'NotoSans', 'normal', 'Identity-H')
+  doc.addFont('NotoSans-Bold.ttf',    'NotoSans', 'bold',   'Identity-H')
+  const FONT = 'NotoSans'
 
-  const SEV_COLORS: Record<string, [number, number, number]> = {
-    high: [220, 38, 38],
-    medium: [217, 119, 6],
-    low: [37, 99, 235],
-  };
+  const PAGE_W = 210
+  const PAGE_H = 297
+  const MARGIN = 18
+  const CONTENT = PAGE_W - MARGIN * 2
+  let y = MARGIN
 
-  function checkPage(needed = 10) {
-    if (y + needed > PAGE_H - MARGIN) {
-      doc.addPage();
-      y = MARGIN;
-    }
-  }
+  function newPage() { doc.addPage(); y = MARGIN }
+  function checkPage(needed = 10) { if (y + needed > PAGE_H - MARGIN) newPage() }
 
-  function drawWrapped(
-    text: string,
-    x: number,
-    startY: number,
-    maxW: number,
-    lineH: number,
-    color: [number, number, number] = [55, 65, 81],
-  ): number {
-    doc.setTextColor(...color);
-    const lines = doc.splitTextToSize(text, maxW) as string[];
-    lines.forEach((line: string) => {
-      checkPage(lineH + 2);
-      doc.text(line, x, y);
-      y += lineH;
-    });
-    return y;
-  }
+  // ── 폰트 헬퍼 ──
+  const F = (w: 'normal'|'bold') => doc.setFont(FONT, w)
 
   // ── Header bar ──
-  doc.setFillColor(37, 99, 235);
-  doc.rect(0, 0, PAGE_W, 14, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(255, 255, 255);
-  doc.text("PH-Law · AI Contract Review Report", MARGIN, 9.5);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.text(
-    new Date().toLocaleDateString("en-PH", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    }),
-    PAGE_W - MARGIN,
-    9.5,
-    { align: "right" },
-  );
-
-  y = 22;
+  doc.setFillColor(37, 99, 235)
+  doc.rect(0, 0, PAGE_W, 14, "F")
+  F('bold'); doc.setFontSize(10); doc.setTextColor(255,255,255)
+  doc.text("PH-Law · AI Contract Review Report", MARGIN, 9.5)
+  F('normal'); doc.setFontSize(8)
+  doc.text(new Date().toLocaleDateString("en-PH",{year:"numeric",month:"long",day:"numeric"}), PAGE_W-MARGIN, 9.5, {align:"right"})
+  y = 22
 
   // ── File info ──
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(107, 114, 128);
-  doc.text(
-    `File: ${filename}  ·  ${result.charCount.toLocaleString()} characters analyzed`,
-    MARGIN,
-    y,
-  );
-  y += 8;
+  F('normal'); doc.setFontSize(8); doc.setTextColor(107,114,128)
+  doc.text(`File: ${filename}  ·  ${result.charCount.toLocaleString()} characters analyzed`, MARGIN, y)
+  y += 8
 
-  // ── Overall risk badge ──
-  const RISK_BG: Record<string, [number, number, number]> = {
-    high: [220, 38, 38],
-    medium: [217, 119, 6],
-    low: [22, 163, 74],
-  };
-  const bg = RISK_BG[result.overallRisk];
-  doc.setFillColor(...bg);
-  doc.roundedRect(MARGIN, y, CONTENT, 22, 3, 3, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(255, 255, 255);
-  doc.text(
-    "OVERALL RISK: " + result.overallRisk.toUpperCase(),
-    MARGIN + 5,
-    y + 8,
-  );
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  const summaryLines = doc.splitTextToSize(
-    result.summary,
-    CONTENT - 10,
-  ) as string[];
-  summaryLines.slice(0, 2).forEach((line: string, i: number) => {
-    doc.text(line, MARGIN + 5, y + 15 + i * 5);
-  });
-  y += 28;
+  // ── Overall Risk 박스 (동적 높이) ──
+  const RISK_BG: Record<string,[number,number,number]> = { high:[220,38,38], medium:[217,119,6], low:[22,163,74] }
+  F('normal'); doc.setFontSize(9)
+  const summaryLines = doc.splitTextToSize(result.summary, CONTENT - 12) as string[]
+  const summaryBoxH  = 13 + summaryLines.length * 5 + 4
+  doc.setFillColor(...RISK_BG[result.overallRisk])
+  doc.roundedRect(MARGIN, y, CONTENT, summaryBoxH, 3, 3, "F")
+  F('bold'); doc.setFontSize(11); doc.setTextColor(255,255,255)
+  doc.text("OVERALL RISK: " + result.overallRisk.toUpperCase(), MARGIN + 5, y + 8)
+  F('normal'); doc.setFontSize(9)
+  summaryLines.forEach((line,i) => doc.text(line, MARGIN+5, y+14+i*5))
+  y += summaryBoxH + 6
 
-  // ── Risk items ──
-  const sorted = [...result.riskItems].sort((a, b) => {
-    const order = { high: 0, medium: 1, low: 2 };
-    return order[a.severity] - order[b.severity];
-  });
+  // ── 카드 색상 정의 ──
+  const CARD_BG:     Record<string,[number,number,number]> = { high:[254,242,242], medium:[255,251,235], low:[239,246,255] }
+  const CARD_BORDER: Record<string,[number,number,number]> = { high:[252,165,165], medium:[252,211,77],  low:[191,219,254] }
+  const BADGE_BG:    Record<string,[number,number,number]> = { high:[254,226,226], medium:[254,243,199], low:[219,234,254] }
+  const BADGE_TEXT:  Record<string,[number,number,number]> = { high:[185,28,28],   medium:[180,100,0],   low:[29,78,216]  }
+
+  const LINE_H = 4.8   // Noto Sans 기준 line-height
+  const TXT_W  = CONTENT - 14  // 카드 내 유효 텍스트 너비
+
+  // ── 아이콘 도형 헬퍼 (Unicode 폰트 인코딩 우회) ──────────────────────
+  function drawWarnTriangle(cx: number, cy: number, sz: number, rgb: [number,number,number]) {
+    const h = sz * 0.82
+    doc.setFillColor(...rgb)
+    doc.triangle(cx - sz/2, cy + h/2, cx, cy - h/2, cx + sz/2, cy + h/2, 'F')
+  }
+  function drawCheckmark(cx: number, cy: number, sz: number, rgb: [number,number,number]) {
+    doc.setDrawColor(...rgb)
+    doc.setLineWidth(0.7)
+    doc.line(cx - sz*0.42, cy + sz*0.15, cx - sz*0.05, cy + sz*0.42)
+    doc.line(cx - sz*0.05, cy + sz*0.42, cx + sz*0.44, cy - sz*0.22)
+    doc.setLineWidth(0.2)
+  }
+  function drawInfoCircle(cx: number, cy: number, sz: number, rgb: [number,number,number]) {
+    doc.setFillColor(...rgb)
+    doc.circle(cx, cy, sz / 2, 'F')
+  }
+
+  // 카드 높이 사전 계산 (렌더링과 동일한 폰트/너비 사용)
+  function calcCardH(item: RiskItem): number {
+    F('normal'); doc.setFontSize(8.5)
+    const cN = (doc.splitTextToSize(`\u201C${item.clause}\u201D`, TXT_W) as string[]).length
+    const iN = (doc.splitTextToSize(item.issue,               TXT_W) as string[]).length
+    const rN = (doc.splitTextToSize(item.recommendation,      TXT_W) as string[]).length
+    return 11 + 3 + cN*LINE_H + 5   // header + clause gap + clause
+         + 5  + iN*LINE_H + 3       // issue label + text
+         + 6                         // divider
+         + 5  + rN*LINE_H + 6       // rec label + text + bottom pad
+  }
+
+  // ── Flagged Clauses ──
+  const sorted = [...result.riskItems].sort((a,b)=>({high:0,medium:1,low:2}[a.severity]-{high:0,medium:1,low:2}[b.severity]))
 
   if (sorted.length > 0) {
-    checkPage(12);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(31, 41, 55);
-    doc.text(`Flagged Clauses (${sorted.length})`, MARGIN, y);
-    y += 7;
+    checkPage(12)
+    F('bold'); doc.setFontSize(10); doc.setTextColor(31,41,55)
+    doc.text(`Flagged Clauses (${sorted.length})`, MARGIN, y)
+    y += 7
 
     sorted.forEach((item, idx) => {
-      checkPage(40);
+      const cardH = calcCardH(item)
+      if (y + cardH > PAGE_H - MARGIN) newPage()
+      const yCard = y
 
-      // card background
-      const cardH =
-        8 +
-        Math.min(doc.splitTextToSize(item.clause, CONTENT - 14).length, 4) *
-          4.5 +
-        Math.min(doc.splitTextToSize(item.issue, CONTENT - 14).length, 5) *
-          4.5 +
-        Math.min(
-          doc.splitTextToSize(item.recommendation, CONTENT - 14).length,
-          5,
-        ) *
-          4.5 +
-        20;
-      doc.setFillColor(248, 250, 252);
-      doc.roundedRect(MARGIN, y, CONTENT, Math.min(cardH, 80), 2, 2, "F");
+      // 카드 배경 + 테두리
+      doc.setFillColor(...CARD_BG[item.severity])
+      doc.roundedRect(MARGIN, yCard, CONTENT, cardH, 2, 2, "F")
+      doc.setDrawColor(...CARD_BORDER[item.severity])
+      doc.setLineWidth(0.4)
+      doc.roundedRect(MARGIN, yCard, CONTENT, cardH, 2, 2, "S")
+      doc.setLineWidth(0.2)
 
-      // severity label
-      const sc = SEV_COLORS[item.severity];
-      doc.setFillColor(...sc);
-      doc.roundedRect(MARGIN + CONTENT - 28, y + 3, 26, 5.5, 1.5, 1.5, "F");
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(7);
-      doc.setTextColor(255, 255, 255);
-      doc.text(item.severity.toUpperCase(), MARGIN + CONTENT - 15, y + 7.2, {
-        align: "center",
-      });
+      // ── 헤더: Issue # ──
+      F('bold'); doc.setFontSize(7.5); doc.setTextColor(107,114,128)
+      doc.text(`Issue #${idx+1}`, MARGIN+4, y+7)
 
-      // issue number
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(107, 114, 128);
-      doc.text(`Issue #${idx + 1}`, MARGIN + 4, y + 7.5);
-      y += 12;
+      // ── 배지: 도형 아이콘 + 텍스트 분리 렌더링 ──
+      const sevLabel = item.severity === 'high' ? 'High Risk' : item.severity === 'medium' ? 'Medium Risk' : 'Low Risk'
+      const icoSz  = 2.4          // 아이콘 크기 (mm)
+      const icoGap = 1.5          // 아이콘 ↔ 텍스트 간격
+      const bPadH  = 3.5
+      F('bold'); doc.setFontSize(7.5)
+      const bW  = bPadH + icoSz + icoGap + doc.getTextWidth(sevLabel) + bPadH
+      const bX  = MARGIN + CONTENT - bW - 3
+      const bY  = y + 2
+      const bH  = 7
 
-      // clause
-      doc.setFont("helvetica", "italic");
-      doc.setFontSize(8);
-      doc.setTextColor(75, 85, 99);
-      doc.setFillColor(229, 231, 235);
-      doc.rect(MARGIN + 4, y - 1, 1.5, 4, "F");
-      drawWrapped(
-        `"${item.clause}"`,
-        MARGIN + 8,
-        y,
-        CONTENT - 14,
-        4.5,
-        [75, 85, 99],
-      );
-      y += 3;
+      doc.setFillColor(...BADGE_BG[item.severity])
+      doc.roundedRect(bX, bY, bW, bH, 1.8, 1.8, "F")
 
-      // issue
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(55, 65, 81);
-      checkPage(6);
-      doc.text("Issue:", MARGIN + 4, y);
-      y += 5;
-      doc.setFont("helvetica", "normal");
-      drawWrapped(item.issue, MARGIN + 4, y, CONTENT - 10, 4.5);
-      y += 2;
+      // 아이콘 (삼각형 경고 or 원 정보)
+      const icoCX = bX + bPadH + icoSz / 2
+      const icoCY = bY + bH / 2
+      if (item.severity === 'low') {
+        drawInfoCircle(icoCX, icoCY, icoSz, BADGE_TEXT[item.severity])
+      } else {
+        drawWarnTriangle(icoCX, icoCY, icoSz, BADGE_TEXT[item.severity])
+      }
 
-      // recommendation
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(55, 65, 81);
-      checkPage(6);
-      doc.text("Recommendation:", MARGIN + 4, y);
-      y += 5;
-      doc.setFont("helvetica", "normal");
-      drawWrapped(item.recommendation, MARGIN + 4, y, CONTENT - 10, 4.5);
-      y += 6;
-    });
+      // 텍스트
+      doc.setTextColor(...BADGE_TEXT[item.severity])
+      doc.text(sevLabel, bX + bPadH + icoSz + icoGap, bY + bH * 0.65)
+      y += 11
+
+      // ── Clause (blockquote: 왼쪽 수직선 + 이탤릭) ──
+      y += 3   // Issue #/배지 영역과 인용문구 사이 여백
+      F('normal'); doc.setFontSize(8.5)
+      const clauseLines = doc.splitTextToSize(`\u201C${item.clause}\u201D`, TXT_W) as string[]
+      // 수직선: 8.5pt 폰트의 시각적 상단(baseline - cap height ≈ 2.5mm)에 맞춤
+      doc.setDrawColor(209,213,219)
+      doc.setLineWidth(1.2)
+      doc.line(MARGIN+5, y - 2.5, MARGIN+5, y + clauseLines.length * LINE_H - 1.5)
+      doc.setLineWidth(0.2)
+      doc.setTextColor(75,85,99)
+      // clause 텍스트는 수직선 오른쪽 4mm에서 시작
+      clauseLines.forEach(line => { doc.text(line, MARGIN+10, y); y += LINE_H })
+      y += 5
+
+      // ── Issue 라벨 (삼각형 경고 아이콘 + 텍스트) ──
+      F('bold'); doc.setFontSize(7.5); doc.setTextColor(55,65,81)
+      drawWarnTriangle(MARGIN + 5.2, y - 1.0, 2.4, [55, 65, 81])
+      doc.text('Issue', MARGIN + 8.2, y)
+      y += 5
+      F('normal'); doc.setFontSize(8.5); doc.setTextColor(31,41,55)
+      const issueLines = doc.splitTextToSize(item.issue, TXT_W) as string[]
+      issueLines.forEach(line => { doc.text(line, MARGIN+4, y); y += LINE_H })
+      y += 3
+
+      // ── 구분선 ──
+      doc.setDrawColor(229,231,235); doc.setLineWidth(0.3)
+      doc.line(MARGIN+3, y, MARGIN+CONTENT-3, y)
+      y += 6
+
+      // ── Recommendation 라벨 (체크마크 아이콘 + 텍스트) ──
+      F('bold'); doc.setFontSize(7.5); doc.setTextColor(55,65,81)
+      drawCheckmark(MARGIN + 5.2, y - 1.0, 2.4, [55, 65, 81])
+      doc.text('Recommendation', MARGIN + 8.2, y)
+      y += 5
+      F('normal'); doc.setFontSize(8.5); doc.setTextColor(55,65,81)
+      const recLines = doc.splitTextToSize(item.recommendation, TXT_W) as string[]
+      recLines.forEach(line => { doc.text(line, MARGIN+4, y); y += LINE_H })
+
+      y = yCard + cardH + 4
+    })
   } else {
-    doc.setFillColor(240, 253, 244);
-    doc.roundedRect(MARGIN, y, CONTENT, 14, 2, 2, "F");
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(22, 163, 74);
-    doc.text("No major risk items were identified.", MARGIN + 5, y + 9);
-    y += 20;
+    doc.setFillColor(240,253,244)
+    doc.roundedRect(MARGIN, y, CONTENT, 14, 2, 2, "F")
+    F('normal'); doc.setFontSize(9); doc.setTextColor(22,163,74)
+    doc.text("No major risk items were identified.", MARGIN+5, y+9)
+    y += 20
   }
 
   // ── Disclaimer ──
-  checkPage(20);
-  y += 4;
-  doc.setFillColor(255, 251, 235);
-  doc.roundedRect(MARGIN, y, CONTENT, 18, 2, 2, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
-  doc.setTextColor(146, 64, 14);
-  doc.text("Disclaimer:", MARGIN + 4, y + 6);
-  doc.setFont("helvetica", "normal");
-  const disc =
-    "This AI review is for informational purposes only and does not constitute legal advice. Always consult a licensed Philippine attorney for important contracts.";
-  const discLines = doc.splitTextToSize(disc, CONTENT - 10) as string[];
-  discLines.forEach((line: string, i: number) => {
-    doc.text(line, MARGIN + 4, y + 11 + i * 4.5);
-  });
-  y += 22;
+  checkPage(22); y += 4
+  F('normal'); doc.setFontSize(8.5)
+  const disc = "This AI review is for informational purposes only and does not constitute legal advice. Always consult a licensed Philippine attorney for important contracts."
+  const discLines = doc.splitTextToSize(disc, CONTENT-10) as string[]
+  const discH = 10 + discLines.length * 4.5
+  doc.setFillColor(255,251,235)
+  doc.roundedRect(MARGIN, y, CONTENT, discH, 2, 2, "F")
+  F('bold'); doc.setFontSize(7.5); doc.setTextColor(146,64,14)
+  doc.text("Disclaimer:", MARGIN+4, y+6)
+  F('normal')
+  discLines.forEach((line,i) => doc.text(line, MARGIN+4, y+11+i*4.5))
+  y += discH + 4
 
-  // ── Footer ──
-  const totalPages: number = (
-    doc as unknown as { internal: { getNumberOfPages: () => number } }
-  ).internal.getNumberOfPages();
+  // ── Footer (전 페이지) ──
+  const totalPages = (doc as unknown as {internal:{getNumberOfPages:()=>number}}).internal.getNumberOfPages()
   for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
-    doc.setTextColor(156, 163, 175);
-    doc.text(
-      `Generated by PH-Law · Page ${p} of ${totalPages}`,
-      PAGE_W / 2,
-      PAGE_H - 8,
-      { align: "center" },
-    );
+    doc.setPage(p)
+    F('normal'); doc.setFontSize(7); doc.setTextColor(156,163,175)
+    doc.text(`Generated by PH-Law (ph-law.vercel.app)  ·  Page ${p} of ${totalPages}`, PAGE_W/2, PAGE_H-8, {align:"center"})
   }
 
-  const safeName = filename
-    .replace(/\.[^.]+$/, "")
-    .replace(/[^a-z0-9_-]/gi, "_")
-    .slice(0, 40);
-  doc.save(`ph-law-contract-review_${safeName}.pdf`);
+  const safeName = filename.replace(/\.[^.]+$/,'').replace(/[^a-z0-9_-]/gi,'_').slice(0,40)
+  doc.save(`ph-law-contract-review_${safeName}.pdf`)
 }
 
 // ─── Main page ────────────────────────────────────────────────────────────────

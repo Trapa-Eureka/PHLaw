@@ -1,12 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import mammoth from 'mammoth'
-import { createRequire } from 'module'
+import { extractText as extractPdfText } from 'unpdf'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
-
-// webpack 번들링 우회 — Node.js 네이티브 require 사용
-const nodeRequire = createRequire(import.meta.url)
-const pdfParse = nodeRequire('pdf-parse') as (buf: Buffer) => Promise<{ text: string }>
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -45,8 +41,8 @@ async function extractText(buffer: Buffer, mimeType: string, filename: string): 
   const ext = filename.split('.').pop()?.toLowerCase() ?? ''
 
   if (mimeType === 'application/pdf' || ext === 'pdf') {
-    const data = await pdfParse(buffer)
-    return data.text
+    const { text } = await extractPdfText(new Uint8Array(buffer), { mergePages: true })
+    return text ?? ''
   }
 
   if (
@@ -97,7 +93,7 @@ Rules:
 
   const msg = await anthropic.messages.create({
     model:      'claude-sonnet-4-6',
-    max_tokens: 2048,
+    max_tokens: 4096,
     messages:   [{ role: 'user', content: prompt }],
   })
 
