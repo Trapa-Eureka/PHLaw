@@ -21,6 +21,13 @@ export const metadata: Metadata = {
   title: "PH-Law — Philippine Laws, Cases & Issuances",
   description: "Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, administrative issuances, and LGU ordinances.",
   metadataBase: new URL(BASE_URL),
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "PH-Law",
+  },
+  formatDetection: { telephone: false },
   openGraph: {
     title: "PH-Law — Philippine Laws, Cases & Issuances",
     description: "Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, administrative issuances, and LGU ordinances.",
@@ -32,7 +39,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary",
     title: "PH-Law — Philippine Laws, Cases & Issuances",
-    description: "Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, administrative issuances, and LGU ordinances.",
+    description: "Search and analyze Philippine laws, cases & issuances.",
   },
   robots: { index: true, follow: true },
 };
@@ -47,6 +54,10 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <meta name="theme-color" content="#1e3a5f" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+      </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {process.env.NEXT_PUBLIC_ADSENSE_CLIENT && (
           <Script

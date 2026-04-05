@@ -1,0 +1,54 @@
+{
+  "name": "PH-Law — Philippine Laws, Cases & Issuances",
+  "short_name": "PH-Law",
+  "description": "Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, administrative issuances, and LGU ordinances.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f9fafb",
+  "theme_color": "#1e3a5f",
+  "categories": ["legal", "reference", "education"],
+  "lang": "en-PH",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Search Laws",
+      "short_name": "Search",
+      "url": "/?utm_source=pwa_shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Ask AI",
+      "short_name": "Ask AI",
+      "url": "/ask?utm_source=pwa_shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Compliance Checker",
+      "short_name": "Compliance",
+      "url": "/compliance?utm_source=pwa_shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "form_factor": "narrow"
+    }
+  ]
+}

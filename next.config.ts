@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next'
+import withPWA from '@ducanh2912/next-pwa'
 
 const nextConfig: NextConfig = {
   // dev(Turbopack)와 build(webpack) 공존 — 빈 설정으로 경고 해제
@@ -40,4 +41,14 @@ const nextConfig: NextConfig = {
   },
 }
 
-export default nextConfig
+export default withPWA({
+  dest:                        'public',
+  disable:                     process.env.NODE_ENV === 'development',
+  register:                    true,
+  cacheOnFrontEndNav:          true,
+  aggressiveFrontEndNavCaching: true,
+  reloadOnOnline:              true,
+  workboxOptions: {
+    disableDevLogs: true,
+  },
+})(nextConfig)
