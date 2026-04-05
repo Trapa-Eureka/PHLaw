@@ -1,6 +1,9 @@
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
+  // CommonJS 패키지를 webpack 번들링 대상에서 제외 → Node.js native require() 사용
+  serverExternalPackages: ['pdf-parse', 'mammoth'],
+
   // dev(Turbopack)와 build(webpack) 공존 — 빈 설정으로 경고 해제
   turbopack: {},
 

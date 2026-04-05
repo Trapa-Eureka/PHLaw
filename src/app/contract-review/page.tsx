@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Download,
+  LogIn,
 } from "lucide-react";
 import type { ReviewResult, RiskItem } from "@/app/api/contract-review/route";
 
@@ -355,6 +356,26 @@ export default function ContractReviewPage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ReviewResult | null>(null);
   const [error, setError] = useState("");
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [limit, setLimit] = useState<number>(1);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [limitReached, setLimitReached] = useState(false);
+  const [quotaLoading, setQuotaLoading] = useState(true);
+
+  useEffect(() => {
+    fetch('/api/contract-review/quota', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(data => {
+        if (data.remaining !== null) {
+          setRemaining(data.remaining)
+          setLimit(data.limit ?? 1)
+          setIsLoggedIn(data.isLoggedIn ?? false)
+          if (data.remaining === 0) setLimitReached(true)
+        }
+      })
+      .catch(() => {/* quota 실패 시 무시 */})
+      .finally(() => setQuotaLoading(false))
+  }, [])
 
   function handleFileSelect(selected: File) {
     const allowed = ["pdf", "docx", "txt"];
@@ -384,6 +405,7 @@ export default function ContractReviewPage() {
     setLoading(true);
     setError("");
     setResult(null);
+    setLimitReached(false);
 
     try {
       const fd = new FormData();
@@ -395,10 +417,18 @@ export default function ContractReviewPage() {
       });
       const json = await res.json();
 
-      if (!res.ok) {
+      if (res.status === 429 && json.error === "daily_limit") {
+        setLimitReached(true);
+        setLimit(json.limit ?? 1);
+        setIsLoggedIn(json.isLoggedIn ?? false);
+        setRemaining(0);
+      } else if (!res.ok) {
         setError(json.error ?? "Analysis failed. Please try again.");
       } else {
         setResult(json as ReviewResult);
+        setRemaining(json.remaining ?? null);
+        setLimit(json.limit ?? 1);
+        setIsLoggedIn(json.isLoggedIn ?? false);
       }
     } catch {
       setError("Network error. Please try again.");
@@ -411,6 +441,7 @@ export default function ContractReviewPage() {
     setFile(null);
     setResult(null);
     setError("");
+    setLimitReached(false);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -473,9 +504,69 @@ export default function ContractReviewPage() {
           </p>
         </div>
 
+        {/* 일일 한도 초과 배너 */}
+        {limitReached && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-5 mb-6">
+            <div className="flex items-center gap-2 mb-2">
+              <LogIn className="w-4 h-4 text-blue-600" />
+              <p className="text-sm font-semibold text-blue-800">
+                {isLoggedIn
+                  ? `You've used all ${limit} reviews today.`
+                  : `You've used your ${limit} free review today.`}
+              </p>
+            </div>
+            <p className="text-xs text-blue-700 mb-4 leading-relaxed">
+              {isLoggedIn
+                ? "Your daily allowance resets at midnight. Come back tomorrow to review more contracts."
+                : `Sign up for free to get ${3} reviews per day — 3× the guest limit.`}
+            </p>
+            {!isLoggedIn && (
+              <div className="flex gap-2">
+                <Link
+                  href="/signup"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Sign up — it&apos;s free
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-blue-300 text-blue-700 text-xs font-medium hover:bg-blue-100 transition-colors"
+                >
+                  Log in
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Upload area */}
-        {!result && (
+        {!result && !limitReached && (
           <div className="bg-white rounded-xl border border-gray-200 p-6 mb-5">
+
+            {/* 잔여 횟수 배지 — 업로드 화면 상단 */}
+            {!quotaLoading && remaining !== null && (
+              <div className="flex items-center justify-end mb-4">
+                <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
+                  remaining === 0
+                    ? 'bg-red-50 text-red-600'
+                    : remaining === 1
+                    ? 'bg-amber-50 text-amber-600'
+                    : 'bg-green-50 text-green-600'
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${
+                    remaining === 0 ? 'bg-red-400' : remaining === 1 ? 'bg-amber-400' : 'bg-green-400'
+                  }`} />
+                  {remaining === 0
+                    ? 'No reviews left today'
+                    : `${remaining} review${remaining === 1 ? '' : 's'} left today`}
+                  {!isLoggedIn && remaining > 0 && (
+                    <span className="text-gray-400 font-normal ml-0.5">· guest</span>
+                  )}
+                </span>
+              </div>
+            )}
+
             {!file ? (
               /* Drop zone */
               <div
@@ -559,7 +650,7 @@ export default function ContractReviewPage() {
         )}
 
         {/* Analyze button */}
-        {file && !result && (
+        {file && !result && !limitReached && (
           <button
             onClick={handleAnalyze}
             disabled={loading}
@@ -668,14 +759,26 @@ export default function ContractReviewPage() {
 
             {/* File info + reset */}
             <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs text-gray-400">
-              <span className="flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5" />
-                {file?.name} · {result.charCount.toLocaleString()} characters
-                analyzed
+              <span className="flex items-center gap-1 flex-wrap gap-y-1">
+                <span className="flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5" />
+                  {file?.name} · {result.charCount.toLocaleString()} characters analyzed
+                </span>
+                {remaining !== null && (
+                  <span className={`ml-2 px-2 py-0.5 rounded-full font-medium ${
+                    remaining === 0
+                      ? 'bg-red-50 text-red-500'
+                      : remaining === 1
+                      ? 'bg-amber-50 text-amber-500'
+                      : 'bg-green-50 text-green-600'
+                  }`}>
+                    {remaining === 0 ? 'No reviews left today' : `${remaining} review${remaining === 1 ? '' : 's'} left today`}
+                  </span>
+                )}
               </span>
               <button
                 onClick={handleReset}
-                className="inline-flex items-center gap-1 text-gray-400 hover:text-blue-600 transition-colors"
+                className="inline-flex items-center gap-1 text-gray-400 hover:text-blue-600 transition-colors shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Review another
               </button>
