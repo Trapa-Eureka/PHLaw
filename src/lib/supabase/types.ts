@@ -132,6 +132,38 @@ export interface CrawlLog {
   finished_at: string | null
 }
 
+export type LawyerListingType = 'free' | 'paid'
+
+export interface Lawyer {
+  id: string
+  name: string
+  email: string
+  phone: string | null
+  office_name: string | null
+  address: string | null
+  city: string
+  region: string | null
+  specializations: string[]
+  bio: string | null
+  years_experience: number | null
+  law_school: string | null
+  roll_number: string | null
+  ibp_chapter: string | null
+  is_active: boolean
+  is_verified: boolean
+  is_featured: boolean
+  listing_type: LawyerListingType
+  website_url: string | null
+  linkedin_url: string | null
+  profile_photo_url: string | null
+  referral_count: number
+  profile_views: number
+  submitted_at: string
+  approved_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 // 검색 결과 타입
 export interface SearchResult {
   type: 'law' | 'jurisprudence' | 'admin_issuance' | 'lgu_ordinance'

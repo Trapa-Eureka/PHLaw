@@ -204,6 +204,21 @@ function HomeContent() {
                 </Link>
               </div>
 
+              {/* Lawyer Directory */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Lawyer Directory</p>
+                <Link
+                  href="/lawyers"
+                  className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all group"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">⚖️ Find a Lawyer</p>
+                    <p className="text-xs text-gray-400 mt-0.5">IBP-verified attorneys · by practice area & city</p>
+                  </div>
+                  <span className="text-xs text-blue-500 font-medium shrink-0">View all →</span>
+                </Link>
+              </div>
+
               {/* Bar Exam Reviewer */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Bar Exam Reviewer</p>

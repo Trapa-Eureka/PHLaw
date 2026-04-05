@@ -1,0 +1,41 @@
+import { NextResponse } from 'next/server'
+import { createServiceClient } from '@/lib/supabase/server'
+
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url)
+  const spec  = searchParams.get('spec')?.trim() ?? ''
+  const city  = searchParams.get('city')?.trim() ?? ''
+  const q     = searchParams.get('q')?.trim() ?? ''
+
+  const supabase = createServiceClient()
+
+  let query = supabase
+    .from('lawyers')
+    .select('*')
+    .eq('is_active', true)
+    .order('is_featured', { ascending: false })
+    .order('listing_type', { ascending: true }) // 'free' < 'paid' alphabetically — reverse not needed; featured first is enough
+    .order('created_at', { ascending: true })
+
+  if (spec) query = query.contains('specializations', [spec])
+  if (city) query = query.eq('city', city)
+  if (q)    query = query.or(`name.ilike.%${q}%,office_name.ilike.%${q}%`)
+
+  const { data: lawyers, error } = await query
+
+  if (error) {
+    return NextResponse.json({ error: 'Failed to fetch lawyers.' }, { status: 500 })
+  }
+
+  // Count free used (for the "X free spots remaining" banner)
+  const { count: freeUsed } = await supabase
+    .from('lawyers')
+    .select('id', { count: 'exact', head: true })
+    .eq('listing_type', 'free')
+
+  return NextResponse.json({
+    lawyers:  lawyers ?? [],
+    total:    (lawyers ?? []).length,
+    free_used: freeUsed ?? 0,
+  })
+}

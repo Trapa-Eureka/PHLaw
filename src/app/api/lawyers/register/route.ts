@@ -1,0 +1,68 @@
+import { NextResponse } from 'next/server'
+import { createServiceClient } from '@/lib/supabase/server'
+import { FREE_LISTING_LIMIT } from '@/data/lawyerData'
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json()
+    const { name, email, city, specializations } = body
+
+    if (!name?.trim() || !email?.trim() || !city?.trim()) {
+      return NextResponse.json({ error: 'Name, email, and city are required.' }, { status: 400 })
+    }
+    if (!Array.isArray(specializations) || specializations.length === 0) {
+      return NextResponse.json({ error: 'Select at least one practice area.' }, { status: 400 })
+    }
+
+    const supabase = createServiceClient()
+
+    // Check free spots
+    const { count: freeCount } = await supabase
+      .from('lawyers')
+      .select('id', { count: 'exact', head: true })
+      .eq('listing_type', 'free')
+
+    const listing_type = (freeCount ?? 0) < FREE_LISTING_LIMIT ? 'free' : 'paid'
+
+    // Check duplicate email
+    const { data: existing } = await supabase
+      .from('lawyers')
+      .select('id')
+      .eq('email', email.trim().toLowerCase())
+      .single()
+
+    if (existing) {
+      return NextResponse.json({ error: 'This email is already registered.' }, { status: 409 })
+    }
+
+    const { error } = await supabase.from('lawyers').insert({
+      name:             name.trim(),
+      email:            email.trim().toLowerCase(),
+      phone:            body.phone?.trim() || null,
+      office_name:      body.office_name?.trim() || null,
+      address:          body.address?.trim() || null,
+      city:             city.trim(),
+      region:           body.region?.trim() || null,
+      specializations:  specializations,
+      bio:              body.bio?.trim() || null,
+      years_experience: body.years_experience ?? null,
+      law_school:       body.law_school?.trim() || null,
+      roll_number:      body.roll_number?.trim() || null,
+      ibp_chapter:      body.ibp_chapter?.trim() || null,
+      website_url:      body.website_url?.trim() || null,
+      linkedin_url:     body.linkedin_url?.trim() || null,
+      listing_type,
+      is_active:        false, // requires admin approval
+    })
+
+    if (error) {
+      console.error('Lawyer insert error:', error)
+      return NextResponse.json({ error: 'Registration failed. Please try again.' }, { status: 500 })
+    }
+
+    return NextResponse.json({ message: 'Registration submitted successfully.', listing_type })
+  } catch (err) {
+    console.error('Lawyer register error:', err)
+    return NextResponse.json({ error: 'Unexpected error.' }, { status: 500 })
+  }
+}
