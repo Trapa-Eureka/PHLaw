@@ -116,14 +116,16 @@ If asked about specific legal situations, recommend consulting a licensed Philip
 Keep answers under 300 words. Cite specific laws or cases when relevant.`
 
     // 이미지가 있으면 content 배열로 구성 (vision), 없으면 텍스트만
-    type ContentBlock =
-      | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
-      | { type: 'text'; text: string }
+    type SdkMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'
 
-    const userContent: ContentBlock[] = [
+    const userContent: Anthropic.MessageParam['content'] = [
       ...imageBlocks.map(img => ({
         type: 'image' as const,
-        source: { type: 'base64' as const, media_type: img.mediaType, data: img.data },
+        source: {
+          type:       'base64'              as const,
+          media_type: img.mediaType         as SdkMediaType,
+          data:       img.data,
+        },
       })),
       { type: 'text' as const, text: `Question: ${question}${context}` },
     ]
