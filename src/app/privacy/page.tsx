@@ -22,7 +22,7 @@ const sections = [
       },
       {
         title: 'Payment Records',
-        body: 'When you purchase a legal form template (one of 15 available types), we collect your GCash reference number, the form type requested, and the transaction amount. We do not collect or store credit card or full GCash account credentials.',
+        body: 'When you purchase a legal form template (one of 30 available types), we collect your GCash reference number, the form type requested, and the transaction amount. We do not collect or store credit card or full GCash account credentials.',
       },
       {
         title: 'Usage Data',
@@ -31,6 +31,10 @@ const sections = [
       {
         title: 'Search Queries',
         body: 'Search queries are processed by third-party AI services (Voyage AI) to generate semantic search embeddings. Queries are not permanently stored by PH-Law and are not linked to individual users.',
+      },
+      {
+        title: 'Newsletter Subscription',
+        body: 'If you subscribe to the PH-Law weekly newsletter, we collect your email address. This is used solely to send you weekly legal updates. You may unsubscribe at any time using the link included in every newsletter email. Subscriber data is stored in Supabase and is never shared with third parties for marketing purposes.',
       },
     ],
   },
@@ -77,6 +81,10 @@ const sections = [
         body: 'Transactional emails (payment confirmations, document delivery) are sent via Resend. Recipient email addresses are shared with Resend solely for delivery purposes.',
       },
       {
+        title: 'Google AdSense',
+        body: 'PH-Law uses Google AdSense to display advertisements. Google AdSense uses cookies to serve ads based on your prior visits to this website or other websites. Google\'s use of advertising cookies enables it and its partners to serve ads based on your visit to PH-Law and/or other sites on the Internet. You may opt out of personalized advertising by visiting Google\'s Ads Settings at https://adssettings.google.com. For more information, see Google\'s Privacy Policy at https://policies.google.com/privacy.',
+      },
+      {
         title: 'No Sale of Data',
         body: 'We do not sell, rent, or trade your personal information to any third party for marketing or advertising purposes.',
       },
@@ -90,7 +98,7 @@ const sections = [
   {
     id: '6',
     title: '6. Cookies and Session Storage',
-    body: 'PH-Law uses HTTP-only session cookies to maintain your authenticated session. These cookies do not track you across other websites. No third-party advertising or tracking cookies are used.',
+    body: 'PH-Law uses the following types of cookies: (1) Session cookies — HTTP-only cookies to maintain your authenticated login session; (2) Advertising cookies — Google AdSense sets cookies to serve relevant advertisements. You can manage or disable advertising cookies via Google\'s Ads Settings or your browser\'s cookie settings. Disabling advertising cookies will not affect your ability to use the core features of PH-Law.',
   },
   {
     id: '7',
