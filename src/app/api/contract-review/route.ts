@@ -220,9 +220,25 @@ export async function POST(req: NextRequest) {
     })
     if (logErr) console.error('[contract-review] log insert failed:', logErr)
 
+    // 로그인 유저 히스토리 저장
+    let savedId: string | null = null
+    if (user) {
+      const { data: saved, error: histErr } = await service
+        .from('contract_review_history')
+        .insert({
+          user_id:  user.id,
+          filename: file.name,
+          result,
+        })
+        .select('id')
+        .single()
+      if (histErr) console.error('[contract-review] history save failed:', histErr)
+      else savedId = saved?.id ?? null
+    }
+
     const remaining = limit - usedCount - 1
 
-    return NextResponse.json({ ...result, remaining, limit, isLoggedIn: !!user })
+    return NextResponse.json({ ...result, remaining, limit, isLoggedIn: !!user, savedId })
 
   } catch (err) {
     console.error('[contract-review] unexpected error:', err)
