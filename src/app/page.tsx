@@ -204,6 +204,21 @@ function HomeContent() {
                 </Link>
               </div>
 
+              {/* Bar Exam Reviewer */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Bar Exam Reviewer</p>
+                <Link
+                  href="/bar"
+                  className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all group"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">🎓 Bar Exam Practice</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Scenario-based MCQ · 8 subjects · Free reviewer</p>
+                  </div>
+                  <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-medium shrink-0">Free</span>
+                </Link>
+              </div>
+
               {/* Legal Forms */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Legal Forms</p>
