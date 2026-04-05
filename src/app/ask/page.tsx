@@ -1,10 +1,41 @@
-'use client'
+"use client";
 
-import { useState } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Send, Scale, FileText, Lightbulb, AlertTriangle, LogIn } from 'lucide-react'
+import { useState, useRef } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Send,
+  Scale,
+  FileText,
+  Lightbulb,
+  AlertTriangle,
+  LogIn,
+  ImagePlus,
+  X,
+} from "lucide-react";
 
-type Citation = { type: 'law' | 'case'; id: string; title: string; refNo: string | null }
+type Citation = {
+  type: "law" | "case";
+  id: string;
+  title: string;
+  refNo: string | null;
+};
+
+const MAX_IMAGES = 3;
+const MAX_SIZE_MB = 4;
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+type AllowedType = (typeof ALLOWED_TYPES)[number];
+
+type ImageFile = { file: File; preview: string };
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).split(",")[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 const EXAMPLE_QUESTIONS = [
   "Can a landlord increase rent more than 7% per year?",
@@ -13,55 +44,105 @@ const EXAMPLE_QUESTIONS = [
   "What is the minimum wage under Philippine labor law?",
   "Can a foreigner own land in the Philippines?",
   "What are the penalties for cyberlibel under RA 10175?",
-]
+];
 
 export default function AskPage() {
-  const [question, setQuestion]   = useState('')
-  const [answer, setAnswer]       = useState('')
-  const [citations, setCitations] = useState<Citation[]>([])
-  const [loading, setLoading]     = useState(false)
-  const [error, setError]         = useState('')
-  const [asked, setAsked]         = useState(false)
-  const [remaining, setRemaining] = useState<number | null>(null)
-  const [limit, setLimit]         = useState<number>(3)
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [limitReached, setLimitReached] = useState(false)
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [citations, setCitations] = useState<Citation[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [asked, setAsked] = useState(false);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [limit, setLimit] = useState<number>(3);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [limitReached, setLimitReached] = useState(false);
+
+  const [images, setImages] = useState<ImageFile[]>([]);
+  const [imageErrors, setImageErrors] = useState<string[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleImageAdd(files: FileList | null) {
+    if (!files) return;
+    const errors: string[] = [];
+    const toAdd: ImageFile[] = [];
+
+    for (const file of Array.from(files)) {
+      if (images.length + toAdd.length >= MAX_IMAGES) {
+        errors.push(`Maximum ${MAX_IMAGES} images allowed.`);
+        break;
+      }
+      if (!ALLOWED_TYPES.includes(file.type as AllowedType)) {
+        errors.push(
+          `"${file.name}": Unsupported format. Please use JPG, PNG, or WEBP.`,
+        );
+        continue;
+      }
+      if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+        errors.push(`"${file.name}": Exceeds ${MAX_SIZE_MB}MB limit.`);
+        continue;
+      }
+      toAdd.push({ file, preview: URL.createObjectURL(file) });
+    }
+
+    setImageErrors(errors);
+    setImages((prev) => [...prev, ...toAdd]);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleImageRemove(idx: number) {
+    setImages((prev) => {
+      URL.revokeObjectURL(prev[idx].preview);
+      return prev.filter((_, i) => i !== idx);
+    });
+    setImageErrors([]);
+  }
 
   async function handleAsk() {
-    if (!question.trim() || loading) return
-    setLoading(true)
-    setError('')
-    setAnswer('')
-    setCitations([])
-    setAsked(true)
-    setLimitReached(false)
+    if (!question.trim() || loading) return;
+    setLoading(true);
+    setError("");
+    setAnswer("");
+    setCitations([]);
+    setAsked(true);
+    setLimitReached(false);
 
     try {
-      const res  = await fetch('/api/ask', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ question: question.trim() }),
-      })
-      const data = await res.json()
+      const imagePayload = await Promise.all(
+        images.map(async (img) => ({
+          data: await fileToBase64(img.file),
+          mediaType: img.file.type as AllowedType,
+        })),
+      );
 
-      if (res.status === 429 && data.error === 'daily_limit') {
-        setLimitReached(true)
-        setLimit(data.limit ?? 3)
-        setIsLoggedIn(data.isLoggedIn ?? false)
-        setRemaining(0)
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: question.trim(),
+          images: imagePayload,
+        }),
+      });
+      const data = await res.json();
+
+      if (res.status === 429 && data.error === "daily_limit") {
+        setLimitReached(true);
+        setLimit(data.limit ?? 3);
+        setIsLoggedIn(data.isLoggedIn ?? false);
+        setRemaining(0);
       } else if (!res.ok) {
-        setError(data.error ?? 'Something went wrong.')
+        setError(data.error ?? "Something went wrong.");
       } else {
-        setAnswer(data.answer)
-        setCitations(data.citations ?? [])
-        setRemaining(data.remaining ?? null)
-        setLimit(data.limit ?? 3)
-        setIsLoggedIn(data.isLoggedIn ?? false)
+        setAnswer(data.answer);
+        setCitations(data.citations ?? []);
+        setRemaining(data.remaining ?? null);
+        setLimit(data.limit ?? 3);
+        setIsLoggedIn(data.isLoggedIn ?? false);
       }
     } catch {
-      setError('Network error. Please try again.')
+      setError("Network error. Please try again.");
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
@@ -70,8 +151,12 @@ export default function AskPage() {
       <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 px-4 py-4">
         <div className="max-w-3xl mx-auto flex items-center gap-3">
           <Link href="/" className="hover:opacity-75 transition-opacity">
-            <h1 className="text-xl font-bold text-gray-900 leading-tight">PH-Law</h1>
-            <p className="text-xs text-gray-500">Philippine Laws, Cases & Issuances</p>
+            <h1 className="text-xl font-bold text-gray-900 leading-tight">
+              PH-Law
+            </h1>
+            <p className="text-xs text-gray-500">
+              Philippine Laws, Cases & Issuances
+            </p>
           </Link>
         </div>
       </header>
@@ -90,10 +175,13 @@ export default function AskPage() {
           <div className="flex items-center gap-3 mb-2">
             <Lightbulb className="w-6 h-6 text-amber-500" />
             <h2 className="text-2xl font-bold text-gray-900">Ask AI</h2>
-            <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium">Beta</span>
+            <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium">
+              Beta
+            </span>
           </div>
           <p className="text-sm text-gray-500">
-            Ask questions about Philippine law in plain English. Answers are based on laws and cases in the PH-Law database.
+            Ask questions about Philippine law in plain English. Answers are
+            based on laws and cases in the PH-Law database.
           </p>
         </div>
 
@@ -101,7 +189,9 @@ export default function AskPage() {
         <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
           <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
           <p className="text-xs text-amber-700 leading-relaxed">
-            <strong>Not legal advice.</strong> AI answers are for general information only. For your specific situation, consult a licensed Philippine attorney.
+            <strong>Not legal advice.</strong> AI answers are for general
+            information only. For your specific situation, consult a licensed
+            Philippine attorney.
           </p>
         </div>
 
@@ -118,7 +208,7 @@ export default function AskPage() {
             </div>
             <p className="text-xs text-blue-700 mb-4 leading-relaxed">
               {isLoggedIn
-                ? 'Your daily allowance resets at midnight. Come back tomorrow for more questions.'
+                ? "Your daily allowance resets at midnight. Come back tomorrow for more questions."
                 : `Sign up for free to get ${LIMIT_LOGGEDIN} questions per day — more than 3× the free limit.`}
             </p>
             {!isLoggedIn && (
@@ -145,15 +235,82 @@ export default function AskPage() {
         <div className="bg-white rounded-xl border border-gray-200 p-4 mb-6">
           <textarea
             value={question}
-            onChange={e => setQuestion(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleAsk() }}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleAsk();
+            }}
             placeholder="e.g., Can a landlord increase rent more than 7% per year?"
             className="w-full text-sm text-gray-900 placeholder-gray-400 resize-none border-none outline-none leading-relaxed"
             rows={3}
             maxLength={500}
           />
+
+          {/* 이미지 미리보기 */}
+          {images.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-gray-100">
+              {images.map((img, i) => (
+                <div
+                  key={i}
+                  className="relative w-16 h-16 rounded-lg overflow-hidden border border-gray-200 shrink-0"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={img.preview}
+                    alt={img.file.name}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleImageRemove(i)}
+                    className="absolute top-0.5 right-0.5 w-4 h-4 bg-black/60 hover:bg-black/80 rounded-full flex items-center justify-center transition-colors"
+                  >
+                    <X className="w-2.5 h-2.5 text-white" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 이미지 에러 메시지 */}
+          {imageErrors.length > 0 && (
+            <div className="mt-2 space-y-0.5">
+              {imageErrors.map((err, i) => (
+                <p key={i} className="text-xs text-red-500">
+                  {err}
+                </p>
+              ))}
+            </div>
+          )}
+
           <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
-            <span className="text-xs text-gray-400">{question.length}/500 · Cmd+Enter to send</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-gray-400">
+                {question.length}/500 · Cmd+Enter to send
+              </span>
+              {/* 이미지 업로드 버튼 */}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={images.length >= MAX_IMAGES}
+                className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-amber-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                title={`Attach image (max ${MAX_IMAGES}, ${MAX_SIZE_MB}MB, JPG/PNG/WEBP)`}
+              >
+                <ImagePlus className="w-4.5 h-4.5" />
+                {images.length > 0 && (
+                  <span>
+                    {images.length}/{MAX_IMAGES}
+                  </span>
+                )}
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                className="hidden"
+                onChange={(e) => handleImageAdd(e.target.files)}
+              />
+            </div>
             <button
               onClick={handleAsk}
               disabled={!question.trim() || loading}
@@ -164,7 +321,7 @@ export default function AskPage() {
               ) : (
                 <Send className="w-3.5 h-3.5" />
               )}
-              {loading ? 'Thinking…' : 'Ask'}
+              {loading ? "Thinking…" : "Ask"}
             </button>
           </div>
         </div>
@@ -172,9 +329,11 @@ export default function AskPage() {
         {/* 예시 질문 */}
         {!asked && (
           <div>
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Example Questions</p>
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">
+              Example Questions
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {EXAMPLE_QUESTIONS.map(q => (
+              {EXAMPLE_QUESTIONS.map((q) => (
                 <button
                   key={q}
                   onClick={() => setQuestion(q)}
@@ -191,7 +350,9 @@ export default function AskPage() {
         {loading && (
           <div className="bg-white rounded-xl border border-gray-200 p-6 text-center">
             <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm text-gray-400">Searching Philippine laws and cases…</p>
+            <p className="text-sm text-gray-400">
+              Searching Philippine laws and cases…
+            </p>
           </div>
         )}
 
@@ -208,27 +369,36 @@ export default function AskPage() {
             <div className="bg-white rounded-xl border border-gray-200 p-6">
               <div className="flex items-center gap-2 mb-4">
                 <Lightbulb className="w-4 h-4 text-amber-500" />
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">AI Answer</p>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                  AI Answer
+                </p>
               </div>
-              <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{answer}</p>
+              <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
+                {answer}
+              </p>
             </div>
 
             {/* 남은 횟수 표시 */}
             {remaining !== null && (
-              <div className={`flex items-center justify-between rounded-lg px-4 py-2.5 text-xs ${
-                remaining === 0
-                  ? 'bg-orange-50 border border-orange-200 text-orange-700'
-                  : remaining === 1
-                    ? 'bg-yellow-50 border border-yellow-200 text-yellow-700'
-                    : 'bg-gray-50 border border-gray-200 text-gray-500'
-              }`}>
+              <div
+                className={`flex items-center justify-between rounded-lg px-4 py-2.5 text-xs ${
+                  remaining === 0
+                    ? "bg-orange-50 border border-orange-200 text-orange-700"
+                    : remaining === 1
+                      ? "bg-yellow-50 border border-yellow-200 text-yellow-700"
+                      : "bg-gray-50 border border-gray-200 text-gray-500"
+                }`}
+              >
                 <span>
                   {remaining === 0
                     ? `Today's free questions used up (${limit}/${limit})`
-                    : `${remaining} free question${remaining !== 1 ? 's' : ''} remaining today`}
+                    : `${remaining} free question${remaining !== 1 ? "s" : ""} remaining today`}
                 </span>
                 {!isLoggedIn && (
-                  <Link href="/signup" className="font-medium underline underline-offset-2 hover:opacity-80 ml-3 shrink-0">
+                  <Link
+                    href="/signup"
+                    className="font-medium underline underline-offset-2 hover:opacity-80 ml-3 shrink-0"
+                  >
                     Sign up for {LIMIT_LOGGEDIN}/day →
                   </Link>
                 )}
@@ -238,25 +408,32 @@ export default function AskPage() {
             {/* 인용 법령/판례 */}
             {citations.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Referenced in PH-Law</p>
+                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">
+                  Referenced in PH-Law
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {citations.map(c => (
+                  {citations.map((c) => (
                     <Link
                       key={c.id}
-                      href={c.type === 'law' ? `/law/${c.id}` : `/case/${c.id}`}
+                      href={c.type === "law" ? `/law/${c.id}` : `/case/${c.id}`}
                       className="flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2.5 hover:border-blue-300 hover:shadow-sm transition-all"
                     >
-                      {c.type === 'law'
-                        ? <Scale    className="w-3.5 h-3.5 text-blue-500  shrink-0 mt-0.5" />
-                        : <FileText className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" />
-                      }
+                      {c.type === "law" ? (
+                        <Scale className="w-3.5 h-3.5 text-blue-500  shrink-0 mt-0.5" />
+                      ) : (
+                        <FileText className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" />
+                      )}
                       <div className="min-w-0">
                         {c.refNo && (
-                          <span className={`inline-block text-xs font-mono font-medium mb-0.5 ${c.type === 'law' ? 'text-blue-700' : 'text-green-700'}`}>
+                          <span
+                            className={`inline-block text-xs font-mono font-medium mb-0.5 ${c.type === "law" ? "text-blue-700" : "text-green-700"}`}
+                          >
                             {c.refNo}
                           </span>
                         )}
-                        <p className="text-xs text-gray-700 leading-snug line-clamp-2">{c.title}</p>
+                        <p className="text-xs text-gray-700 leading-snug line-clamp-2">
+                          {c.title}
+                        </p>
                       </div>
                     </Link>
                   ))}
@@ -266,7 +443,16 @@ export default function AskPage() {
 
             {/* 다시 질문 */}
             <button
-              onClick={() => { setAsked(false); setAnswer(''); setCitations([]); setQuestion(''); setRemaining(null) }}
+              onClick={() => {
+                setAsked(false);
+                setAnswer("");
+                setCitations([]);
+                setQuestion("");
+                setRemaining(null);
+                images.forEach((img) => URL.revokeObjectURL(img.preview));
+                setImages([]);
+                setImageErrors([]);
+              }}
               className="text-xs text-gray-400 hover:text-blue-600 transition-colors"
             >
               ← Ask another question
@@ -275,7 +461,7 @@ export default function AskPage() {
         )}
       </div>
     </div>
-  )
+  );
 }
 
-const LIMIT_LOGGEDIN = 10
+const LIMIT_LOGGEDIN = 10;

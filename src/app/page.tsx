@@ -313,6 +313,22 @@ function HomeContent() {
                       Beta
                     </span>
                   </Link>
+                  <Link
+                    href="/compliance"
+                    className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-white hover:border-emerald-300 hover:shadow-sm transition-all group"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-gray-700 group-hover:text-emerald-700 transition-colors">
+                        ✅ Compliance Checker
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        Is your business legal? — AI checks PH compliance
+                      </p>
+                    </div>
+                    <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium shrink-0">
+                      Beta
+                    </span>
+                  </Link>
                 </div>
               </div>
               {/* Lawyer Directory */}

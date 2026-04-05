@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, FileText, Clock, CheckCircle, XCircle, LogOut } from 'lucide-react'
+import { ArrowLeft, FileText, Clock, CheckCircle, XCircle, LogOut, ShieldCheck, AlertTriangle, ChevronRight } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { FORM_TEMPLATES } from '@/data/formTemplates'
@@ -9,6 +9,22 @@ import DownloadButton from '@/components/DownloadButton'
 import type { FormValues } from '@/lib/formRenderer'
 
 export const metadata = { title: 'My Account — PH-Law' }
+
+type ComplianceCheck = {
+  id:          string
+  entity_type: string
+  sector:      string
+  ownership:   string
+  concern:     string | null
+  result:      { status: 'compliant' | 'review' | 'risk'; summary: string }
+  created_at:  string
+}
+
+const COMPLIANCE_STATUS = {
+  compliant: { label: 'Compliant',     color: 'bg-green-100 text-green-700',  icon: CheckCircle },
+  review:    { label: 'Needs Review',  color: 'bg-amber-100 text-amber-700',  icon: AlertTriangle },
+  risk:      { label: 'Risk Detected', color: 'bg-red-100 text-red-700',      icon: XCircle },
+}
 
 type PaymentRequest = {
   id: string
@@ -40,13 +56,22 @@ export default async function AccountPage() {
   if (!user) redirect('/login?next=/account')
 
   const service = createServiceClient()
-  const { data: payments } = await service
-    .from('payment_requests')
-    .select('id, form_type, price, gcash_ref, form_data, status, created_at, approved_at')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
+  const [{ data: payments }, { data: complianceHistory }] = await Promise.all([
+    service
+      .from('payment_requests')
+      .select('id, form_type, price, gcash_ref, form_data, status, created_at, approved_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+    service
+      .from('compliance_checks')
+      .select('id, entity_type, sector, ownership, concern, result, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(20),
+  ])
 
-  const paymentList = (payments ?? []) as PaymentRequest[]
+  const paymentList      = (payments         ?? []) as PaymentRequest[]
+  const complianceChecks = (complianceHistory ?? []) as ComplianceCheck[]
   const userName = (user.user_metadata?.full_name as string) ?? user.email?.split('@')[0] ?? 'User'
 
   return (
@@ -92,6 +117,58 @@ export default async function AccountPage() {
             </div>
           </div>
         </div>
+
+        {/* Compliance Check 이력 */}
+        <section className="mb-8">
+          <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4" />
+            Compliance Check History
+          </h3>
+
+          {complianceChecks.length === 0 ? (
+            <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
+              <ShieldCheck className="w-8 h-8 text-gray-300 mx-auto mb-3" />
+              <p className="text-sm text-gray-400 mb-4">No compliance checks yet.</p>
+              <Link href="/compliance" className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline">
+                Run a Compliance Check →
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {complianceChecks.map(c => {
+                const cfg  = COMPLIANCE_STATUS[c.result.status] ?? COMPLIANCE_STATUS.review
+                const Icon = cfg.icon
+                return (
+                  <Link
+                    key={c.id}
+                    href={`/compliance/history/${c.id}`}
+                    className="block bg-white rounded-xl border border-gray-200 p-5 hover:border-blue-300 hover:shadow-sm transition-all group"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${cfg.color}`}>
+                            <Icon className="w-3 h-3" />
+                            {cfg.label}
+                          </span>
+                          <span className="text-xs text-gray-400">{formatDate(c.created_at)}</span>
+                        </div>
+                        <p className="text-sm font-semibold text-gray-900 truncate">
+                          {c.entity_type} · {c.sector}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-0.5 truncate">{c.ownership}</p>
+                        {c.concern && (
+                          <p className="text-xs text-gray-400 mt-1 truncate italic">{c.concern}</p>
+                        )}
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-500 flex-shrink-0 mt-1 transition-colors" />
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+        </section>
 
         {/* 결제 이력 */}
         <section>

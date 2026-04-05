@@ -14,15 +14,21 @@ async function hashIp(ip: string): Promise<string> {
   return Array.from(new Uint8Array(hash)).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
+type ImageBlock = { data: string; mediaType: 'image/jpeg' | 'image/png' | 'image/webp' }
+
 export async function POST(req: NextRequest) {
   try {
-    const { question } = await req.json()
+    const body = await req.json()
+    const { question, images } = body as { question: string; images?: ImageBlock[] }
+
     if (!question || typeof question !== 'string' || question.trim().length < 5) {
       return NextResponse.json({ error: 'Question too short.' }, { status: 400 })
     }
     if (question.length > 500) {
       return NextResponse.json({ error: 'Question too long (max 500 characters).' }, { status: 400 })
     }
+
+    const imageBlocks: ImageBlock[] = (Array.isArray(images) ? images : []).slice(0, 3)
 
     // ── 0. 사용자 확인 + 일일 제한 체크 ─────────────────
     const supabaseAuth = await createClient()
@@ -98,7 +104,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // ── 2. Claude Haiku 답변 생성 ──────────────────────
+    // ── 2. Claude 답변 생성 (이미지 있으면 vision 포함) ──
     const context = contextBlocks.length > 0
       ? `\n\nRelevant Philippine legal references:\n${contextBlocks.join('\n\n---\n')}`
       : ''
@@ -109,14 +115,24 @@ Always note that this is for informational purposes only and not legal advice.
 If asked about specific legal situations, recommend consulting a licensed Philippine attorney.
 Keep answers under 300 words. Cite specific laws or cases when relevant.`
 
+    // 이미지가 있으면 content 배열로 구성 (vision), 없으면 텍스트만
+    type ContentBlock =
+      | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+      | { type: 'text'; text: string }
+
+    const userContent: ContentBlock[] = [
+      ...imageBlocks.map(img => ({
+        type: 'image' as const,
+        source: { type: 'base64' as const, media_type: img.mediaType, data: img.data },
+      })),
+      { type: 'text' as const, text: `Question: ${question}${context}` },
+    ]
+
     const message = await anthropic.messages.create({
       model:      'claude-haiku-4-5-20251001',
       max_tokens: 500,
       system:     systemPrompt,
-      messages: [{
-        role:    'user',
-        content: `Question: ${question}${context}`,
-      }],
+      messages: [{ role: 'user', content: userContent }],
     })
 
     const answer = message.content[0].type === 'text' ? message.content[0].text : ''
