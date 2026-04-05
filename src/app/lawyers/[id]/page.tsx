@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, MapPin, Phone, Globe, Mail, CheckCircle, Star, Scale, GraduationCap, Briefcase, ExternalLink } from 'lucide-react'
+import { ArrowLeft, MapPin, Globe, CheckCircle, Star, Scale, GraduationCap, Briefcase, ExternalLink } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
 import { specColor } from '@/data/lawyerData'
 import type { Lawyer } from '@/lib/supabase/types'
 import type { Metadata } from 'next'
+import LawyerContactButtons from '@/components/LawyerContactButtons'
+import LawyerProfilePhoto from '@/components/LawyerProfilePhoto'
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
@@ -59,13 +61,13 @@ export default async function LawyerProfilePage({ params }: { params: Promise<{ 
           {/* ── Left: Profile card ── */}
           <div className="lg:col-span-1 space-y-4">
             <div className="bg-white rounded-xl border border-gray-200 p-6 text-center">
-              {/* Avatar */}
-              <div className="w-20 h-20 rounded-full bg-blue-100 flex items-center justify-center text-3xl font-bold text-blue-600 mx-auto mb-4 overflow-hidden">
-                {l.profile_photo_url
-                  ? <img src={l.profile_photo_url} alt={l.name} className="w-full h-full object-cover" />
-                  : l.name.charAt(0).toUpperCase()
-                }
-              </div>
+              {/* Avatar — editable */}
+              <LawyerProfilePhoto
+                lawyerId={l.id}
+                currentUrl={l.profile_photo_url}
+                name={l.name}
+                editable={true}
+              />
 
               <h1 className="text-lg font-bold text-gray-900 leading-snug">{l.name}</h1>
 
@@ -93,28 +95,11 @@ export default async function LawyerProfilePage({ params }: { params: Promise<{ 
               </div>
 
               {/* Contact buttons */}
-              <div className="mt-5 space-y-2">
-                {l.email && (
-                  <a
-                    href={`mailto:${l.email}?subject=Legal Inquiry via PH-Law`}
-                    onClick={async () => {
-                      // Fire referral count increment
-                      await fetch(`/api/lawyers/${l.id}/referral`, { method: 'POST' })
-                    }}
-                    className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
-                  >
-                    <Mail className="w-4 h-4" /> Send Inquiry
-                  </a>
-                )}
-                {l.phone && (
-                  <a
-                    href={`tel:${l.phone}`}
-                    className="flex items-center justify-center gap-2 w-full py-2 rounded-xl border border-gray-200 text-gray-700 text-sm font-medium hover:border-blue-300 transition-colors"
-                  >
-                    <Phone className="w-4 h-4" /> {l.phone}
-                  </a>
-                )}
-              </div>
+              <LawyerContactButtons
+                lawyerId={l.id}
+                email={l.email}
+                phone={l.phone}
+              />
 
               {/* External links */}
               {(l.website_url || l.linkedin_url) && (
@@ -215,8 +200,10 @@ export default async function LawyerProfilePage({ params }: { params: Promise<{ 
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to all lawyers
               </Link>
               <span className="text-gray-200">·</span>
-              <a href={`mailto:${l.email}?subject=Legal Inquiry via PH-Law`}
-                className="text-xs text-blue-600 hover:text-blue-700 transition-colors flex items-center gap-1">
+              <a
+                href={`mailto:${l.email}?subject=Legal Inquiry via PH-Law`}
+                className="text-xs text-blue-600 hover:text-blue-700 transition-colors flex items-center gap-1"
+              >
                 <ExternalLink className="w-3.5 h-3.5" /> Send inquiry
               </a>
             </div>

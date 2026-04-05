@@ -1,0 +1,708 @@
+"use client";
+
+import { useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Upload,
+  FileText,
+  AlertTriangle,
+  CheckCircle,
+  Info,
+  Loader2,
+  X,
+  RotateCcw,
+  ShieldAlert,
+  Download,
+} from "lucide-react";
+import type { ReviewResult, RiskItem } from "@/app/api/contract-review/route";
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const SEVERITY_CONFIG = {
+  high: {
+    label: "High Risk",
+    bg: "bg-red-50",
+    border: "border-red-300",
+    badge: "bg-red-100 text-red-700",
+    icon: AlertTriangle,
+    iconColor: "text-red-500",
+  },
+  medium: {
+    label: "Medium Risk",
+    bg: "bg-amber-50",
+    border: "border-amber-300",
+    badge: "bg-amber-100 text-amber-700",
+    icon: AlertTriangle,
+    iconColor: "text-amber-500",
+  },
+  low: {
+    label: "Low Risk",
+    bg: "bg-blue-50",
+    border: "border-blue-200",
+    badge: "bg-blue-100 text-blue-700",
+    icon: Info,
+    iconColor: "text-blue-500",
+  },
+};
+
+const OVERALL_CONFIG = {
+  high: { label: "High Risk", bg: "bg-red-600", text: "text-white" },
+  medium: { label: "Medium Risk", bg: "bg-amber-500", text: "text-white" },
+  low: { label: "Low Risk", bg: "bg-green-600", text: "text-white" },
+};
+
+function RiskBadge({ severity }: { severity: RiskItem["severity"] }) {
+  const cfg = SEVERITY_CONFIG[severity];
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${cfg.badge}`}
+    >
+      <cfg.icon className="w-3 h-3" />
+      {cfg.label}
+    </span>
+  );
+}
+
+function RiskCard({ item, index }: { item: RiskItem; index: number }) {
+  const cfg = SEVERITY_CONFIG[item.severity];
+  return (
+    <div className={`rounded-xl border ${cfg.border} ${cfg.bg} p-4`}>
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <span className="text-xs font-semibold text-gray-500">
+          Issue #{index + 1}
+        </span>
+        <RiskBadge severity={item.severity} />
+      </div>
+
+      {/* Clause excerpt */}
+      <blockquote className="border-l-4 border-gray-300 pl-3 mb-3">
+        <p className="text-xs text-gray-600 italic leading-relaxed">
+          &ldquo;{item.clause}&rdquo;
+        </p>
+      </blockquote>
+
+      {/* Issue */}
+      <div className="mb-2">
+        <p className="text-xs font-semibold text-gray-700 mb-1">⚠ Issue</p>
+        <p className="text-sm text-gray-800 leading-relaxed">{item.issue}</p>
+      </div>
+
+      {/* Recommendation */}
+      <div className="mt-3 pt-3 border-t border-gray-200/70">
+        <p className="text-xs font-semibold text-gray-700 mb-1">
+          ✓ Recommendation
+        </p>
+        <p className="text-sm text-gray-700 leading-relaxed">
+          {item.recommendation}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ─── PDF download ─────────────────────────────────────────────────────────────
+
+async function downloadPDF(result: ReviewResult, filename: string) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+
+  const PAGE_W = 210;
+  const PAGE_H = 297;
+  const MARGIN = 18;
+  const CONTENT = PAGE_W - MARGIN * 2;
+  let y = MARGIN;
+
+  const SEV_COLORS: Record<string, [number, number, number]> = {
+    high: [220, 38, 38],
+    medium: [217, 119, 6],
+    low: [37, 99, 235],
+  };
+
+  function checkPage(needed = 10) {
+    if (y + needed > PAGE_H - MARGIN) {
+      doc.addPage();
+      y = MARGIN;
+    }
+  }
+
+  function drawWrapped(
+    text: string,
+    x: number,
+    startY: number,
+    maxW: number,
+    lineH: number,
+    color: [number, number, number] = [55, 65, 81],
+  ): number {
+    doc.setTextColor(...color);
+    const lines = doc.splitTextToSize(text, maxW) as string[];
+    lines.forEach((line: string) => {
+      checkPage(lineH + 2);
+      doc.text(line, x, y);
+      y += lineH;
+    });
+    return y;
+  }
+
+  // ── Header bar ──
+  doc.setFillColor(37, 99, 235);
+  doc.rect(0, 0, PAGE_W, 14, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(255, 255, 255);
+  doc.text("PH-Law · AI Contract Review Report", MARGIN, 9.5);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.text(
+    new Date().toLocaleDateString("en-PH", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }),
+    PAGE_W - MARGIN,
+    9.5,
+    { align: "right" },
+  );
+
+  y = 22;
+
+  // ── File info ──
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(107, 114, 128);
+  doc.text(
+    `File: ${filename}  ·  ${result.charCount.toLocaleString()} characters analyzed`,
+    MARGIN,
+    y,
+  );
+  y += 8;
+
+  // ── Overall risk badge ──
+  const RISK_BG: Record<string, [number, number, number]> = {
+    high: [220, 38, 38],
+    medium: [217, 119, 6],
+    low: [22, 163, 74],
+  };
+  const bg = RISK_BG[result.overallRisk];
+  doc.setFillColor(...bg);
+  doc.roundedRect(MARGIN, y, CONTENT, 22, 3, 3, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(255, 255, 255);
+  doc.text(
+    "OVERALL RISK: " + result.overallRisk.toUpperCase(),
+    MARGIN + 5,
+    y + 8,
+  );
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  const summaryLines = doc.splitTextToSize(
+    result.summary,
+    CONTENT - 10,
+  ) as string[];
+  summaryLines.slice(0, 2).forEach((line: string, i: number) => {
+    doc.text(line, MARGIN + 5, y + 15 + i * 5);
+  });
+  y += 28;
+
+  // ── Risk items ──
+  const sorted = [...result.riskItems].sort((a, b) => {
+    const order = { high: 0, medium: 1, low: 2 };
+    return order[a.severity] - order[b.severity];
+  });
+
+  if (sorted.length > 0) {
+    checkPage(12);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(31, 41, 55);
+    doc.text(`Flagged Clauses (${sorted.length})`, MARGIN, y);
+    y += 7;
+
+    sorted.forEach((item, idx) => {
+      checkPage(40);
+
+      // card background
+      const cardH =
+        8 +
+        Math.min(doc.splitTextToSize(item.clause, CONTENT - 14).length, 4) *
+          4.5 +
+        Math.min(doc.splitTextToSize(item.issue, CONTENT - 14).length, 5) *
+          4.5 +
+        Math.min(
+          doc.splitTextToSize(item.recommendation, CONTENT - 14).length,
+          5,
+        ) *
+          4.5 +
+        20;
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(MARGIN, y, CONTENT, Math.min(cardH, 80), 2, 2, "F");
+
+      // severity label
+      const sc = SEV_COLORS[item.severity];
+      doc.setFillColor(...sc);
+      doc.roundedRect(MARGIN + CONTENT - 28, y + 3, 26, 5.5, 1.5, 1.5, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7);
+      doc.setTextColor(255, 255, 255);
+      doc.text(item.severity.toUpperCase(), MARGIN + CONTENT - 15, y + 7.2, {
+        align: "center",
+      });
+
+      // issue number
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(107, 114, 128);
+      doc.text(`Issue #${idx + 1}`, MARGIN + 4, y + 7.5);
+      y += 12;
+
+      // clause
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(8);
+      doc.setTextColor(75, 85, 99);
+      doc.setFillColor(229, 231, 235);
+      doc.rect(MARGIN + 4, y - 1, 1.5, 4, "F");
+      drawWrapped(
+        `"${item.clause}"`,
+        MARGIN + 8,
+        y,
+        CONTENT - 14,
+        4.5,
+        [75, 85, 99],
+      );
+      y += 3;
+
+      // issue
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(55, 65, 81);
+      checkPage(6);
+      doc.text("Issue:", MARGIN + 4, y);
+      y += 5;
+      doc.setFont("helvetica", "normal");
+      drawWrapped(item.issue, MARGIN + 4, y, CONTENT - 10, 4.5);
+      y += 2;
+
+      // recommendation
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(55, 65, 81);
+      checkPage(6);
+      doc.text("Recommendation:", MARGIN + 4, y);
+      y += 5;
+      doc.setFont("helvetica", "normal");
+      drawWrapped(item.recommendation, MARGIN + 4, y, CONTENT - 10, 4.5);
+      y += 6;
+    });
+  } else {
+    doc.setFillColor(240, 253, 244);
+    doc.roundedRect(MARGIN, y, CONTENT, 14, 2, 2, "F");
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(22, 163, 74);
+    doc.text("No major risk items were identified.", MARGIN + 5, y + 9);
+    y += 20;
+  }
+
+  // ── Disclaimer ──
+  checkPage(20);
+  y += 4;
+  doc.setFillColor(255, 251, 235);
+  doc.roundedRect(MARGIN, y, CONTENT, 18, 2, 2, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  doc.setTextColor(146, 64, 14);
+  doc.text("Disclaimer:", MARGIN + 4, y + 6);
+  doc.setFont("helvetica", "normal");
+  const disc =
+    "This AI review is for informational purposes only and does not constitute legal advice. Always consult a licensed Philippine attorney for important contracts.";
+  const discLines = doc.splitTextToSize(disc, CONTENT - 10) as string[];
+  discLines.forEach((line: string, i: number) => {
+    doc.text(line, MARGIN + 4, y + 11 + i * 4.5);
+  });
+  y += 22;
+
+  // ── Footer ──
+  const totalPages: number = (
+    doc as unknown as { internal: { getNumberOfPages: () => number } }
+  ).internal.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(156, 163, 175);
+    doc.text(
+      `Generated by PH-Law · Page ${p} of ${totalPages}`,
+      PAGE_W / 2,
+      PAGE_H - 8,
+      { align: "center" },
+    );
+  }
+
+  const safeName = filename
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-z0-9_-]/gi, "_")
+    .slice(0, 40);
+  doc.save(`ph-law-contract-review_${safeName}.pdf`);
+}
+
+// ─── Main page ────────────────────────────────────────────────────────────────
+
+export default function ContractReviewPage() {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<ReviewResult | null>(null);
+  const [error, setError] = useState("");
+
+  function handleFileSelect(selected: File) {
+    const allowed = ["pdf", "docx", "txt"];
+    const ext = selected.name.split(".").pop()?.toLowerCase() ?? "";
+    if (!allowed.includes(ext)) {
+      setError("Unsupported file type. Please upload PDF, DOCX, or TXT.");
+      return;
+    }
+    if (selected.size > 5 * 1024 * 1024) {
+      setError("File too large. Maximum size is 5 MB.");
+      return;
+    }
+    setFile(selected);
+    setError("");
+    setResult(null);
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    const dropped = e.dataTransfer.files[0];
+    if (dropped) handleFileSelect(dropped);
+  }
+
+  async function handleAnalyze() {
+    if (!file) return;
+    setLoading(true);
+    setError("");
+    setResult(null);
+
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+
+      const res = await fetch("/api/contract-review", {
+        method: "POST",
+        body: fd,
+      });
+      const json = await res.json();
+
+      if (!res.ok) {
+        setError(json.error ?? "Analysis failed. Please try again.");
+      } else {
+        setResult(json as ReviewResult);
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleReset() {
+    setFile(null);
+    setResult(null);
+    setError("");
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  const highCount =
+    result?.riskItems.filter((i) => i.severity === "high").length ?? 0;
+  const mediumCount =
+    result?.riskItems.filter((i) => i.severity === "medium").length ?? 0;
+  const lowCount =
+    result?.riskItems.filter((i) => i.severity === "low").length ?? 0;
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 px-4 py-4">
+        <div className="max-w-3xl mx-auto flex items-center gap-3">
+          <Link href="/" className="hover:opacity-75 transition-opacity">
+            <h1 className="text-xl font-bold text-gray-900 leading-tight">
+              PH-Law
+            </h1>
+            <p className="text-xs text-gray-500">
+              Philippine Laws, Cases & Issuances
+            </p>
+          </Link>
+        </div>
+      </header>
+
+      <main className="max-w-3xl mx-auto px-4 pt-28 pb-16">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-blue-600 mb-6 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to Search
+        </Link>
+
+        {/* Hero */}
+        <div className="mb-6">
+          <div className="flex items-center gap-2 mb-1">
+            <ShieldAlert className="w-5 h-5 text-blue-600" />
+            <h2 className="text-2xl font-bold text-gray-900">
+              AI Contract Review
+            </h2>
+            <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-medium">
+              Beta
+            </span>
+          </div>
+          <p className="text-sm text-gray-500">
+            Upload a Philippine contract (lease, employment, service agreement,
+            etc.) and get an AI-powered review identifying risky or unfair
+            clauses under Philippine law.
+          </p>
+        </div>
+
+        {/* Disclaimer */}
+        <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-6">
+          <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+          <p className="text-xs text-amber-700 leading-relaxed">
+            <strong>Not legal advice.</strong> This AI review is for
+            informational purposes only. For important contracts, always consult
+            a licensed Philippine attorney.
+          </p>
+        </div>
+
+        {/* Upload area */}
+        {!result && (
+          <div className="bg-white rounded-xl border border-gray-200 p-6 mb-5">
+            {!file ? (
+              /* Drop zone */
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={handleDrop}
+                onClick={() => inputRef.current?.click()}
+                className={`border-2 border-dashed rounded-xl px-6 py-12 flex flex-col items-center cursor-pointer transition-colors ${
+                  dragging
+                    ? "border-blue-400 bg-blue-50"
+                    : "border-gray-300 hover:border-blue-400 hover:bg-gray-50"
+                }`}
+              >
+                <Upload
+                  className={`w-10 h-10 mb-3 ${dragging ? "text-blue-500" : "text-gray-300"}`}
+                />
+                <p className="text-sm font-semibold text-gray-700 mb-1">
+                  Drop your contract here, or{" "}
+                  <span className="text-blue-600">click to browse</span>
+                </p>
+                <p className="text-xs text-gray-400">
+                  PDF · DOCX · TXT · max 5 MB
+                </p>
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept=".pdf,.docx,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleFileSelect(f);
+                  }}
+                />
+              </div>
+            ) : (
+              /* File selected */
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center shrink-0">
+                  <FileText className="w-6 h-6 text-blue-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-gray-800 truncate">
+                    {file.name}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    {(file.size / 1024).toFixed(1)} KB
+                  </p>
+                </div>
+                <button
+                  onClick={handleReset}
+                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {error && (
+              <p className="mt-3 text-sm text-red-600 flex items-center gap-1">
+                <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
+              </p>
+            )}
+
+            {/* Supported formats */}
+            <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-3 gap-3 text-center">
+              {["PDF", "DOCX", "TXT"].map((fmt) => (
+                <div key={fmt} className="text-xs text-gray-400">
+                  <span className="block font-mono font-semibold text-gray-600">
+                    .{fmt.toLowerCase()}
+                  </span>
+                  {fmt === "PDF" && "Contracts, agreements"}
+                  {fmt === "DOCX" && "Word documents"}
+                  {fmt === "TXT" && "Plain text"}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Analyze button */}
+        {file && !result && (
+          <button
+            onClick={handleAnalyze}
+            disabled={loading}
+            className="w-full py-3.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 mb-8"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Analyzing contract… (this may take 15–30 seconds)
+              </>
+            ) : (
+              <>
+                <ShieldAlert className="w-4 h-4" />
+                Analyze Contract
+              </>
+            )}
+          </button>
+        )}
+
+        {/* Results */}
+        {result && (
+          <div className="space-y-5">
+            {/* Overall verdict */}
+            <div
+              className={`rounded-2xl p-5 ${OVERALL_CONFIG[result.overallRisk].bg}`}
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="w-5 h-5 text-white" />
+                  <span className="text-white font-bold text-base">
+                    Overall Assessment
+                  </span>
+                </div>
+                <span className="text-white font-bold text-lg uppercase tracking-wide">
+                  {OVERALL_CONFIG[result.overallRisk].label}
+                </span>
+              </div>
+              <p className="text-white/90 text-sm leading-relaxed">
+                {result.summary}
+              </p>
+
+              {/* Counts */}
+              <div className="flex gap-4 mt-4">
+                {highCount > 0 && (
+                  <span className="bg-white/20 text-white text-xs font-semibold px-2.5 py-1 rounded-full">
+                    🔴 {highCount} High
+                  </span>
+                )}
+                {mediumCount > 0 && (
+                  <span className="bg-white/20 text-white text-xs font-semibold px-2.5 py-1 rounded-full">
+                    🟡 {mediumCount} Medium
+                  </span>
+                )}
+                {lowCount > 0 && (
+                  <span className="bg-white/20 text-white text-xs font-semibold px-2.5 py-1 rounded-full">
+                    🔵 {lowCount} Low
+                  </span>
+                )}
+                {result.riskItems.length === 0 && (
+                  <span className="bg-white/20 text-white text-xs font-semibold px-2.5 py-1 rounded-full">
+                    ✅ No issues found
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Download button */}
+            <button
+              onClick={() => downloadPDF(result, file?.name ?? "contract")}
+              className="w-full py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4 text-gray-500" />
+              Download Review Report (PDF)
+            </button>
+
+            {/* Risk items — sorted: high → medium → low */}
+            {result.riskItems.length > 0 && (
+              <div>
+                <h3 className="text-sm font-semibold text-gray-700 mb-3">
+                  Flagged Clauses ({result.riskItems.length})
+                </h3>
+                <div className="space-y-3">
+                  {[...result.riskItems]
+                    .sort((a, b) => {
+                      const order = { high: 0, medium: 1, low: 2 };
+                      return order[a.severity] - order[b.severity];
+                    })
+                    .map((item, i) => (
+                      <RiskCard key={i} item={item} index={i} />
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {/* No issues */}
+            {result.riskItems.length === 0 && (
+              <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl px-5 py-4">
+                <CheckCircle className="w-5 h-5 text-green-600 shrink-0" />
+                <p className="text-sm text-green-800">
+                  No major risk items were identified. The contract appears
+                  generally balanced. Always have a licensed attorney review
+                  before signing.
+                </p>
+              </div>
+            )}
+
+            {/* File info + reset */}
+            <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs text-gray-400">
+              <span className="flex items-center gap-1">
+                <FileText className="w-3.5 h-3.5" />
+                {file?.name} · {result.charCount.toLocaleString()} characters
+                analyzed
+              </span>
+              <button
+                onClick={handleReset}
+                className="inline-flex items-center gap-1 text-gray-400 hover:text-blue-600 transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Review another
+              </button>
+            </div>
+
+            {/* CTA — consult a lawyer */}
+            <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 flex items-start gap-3">
+              <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-blue-800 mb-1">
+                  Need a lawyer to review this contract?
+                </p>
+                <p className="text-xs text-blue-700 mb-2">
+                  Connect with a licensed Philippine attorney through our Lawyer
+                  Directory.
+                </p>
+                <Link
+                  href="/lawyers"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors"
+                >
+                  Find a Lawyer →
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
