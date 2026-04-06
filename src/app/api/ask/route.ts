@@ -139,22 +139,21 @@ Keep answers under 300 words. Cite specific laws or cases when relevant.`
     })
     if (logErr) console.error('[/api/ask] log insert failed:', logErr)
 
-    // 로그인 유저 히스토리 저장
+    // 히스토리 저장 (로그인 + 비로그인 모두 수집)
     let savedId: string | null = null
-    if (user) {
-      const { data: saved, error: histErr } = await service
-        .from('ask_history')
-        .insert({
-          user_id:  user.id,
-          question: question.trim(),
-          answer,
-          citations: citations.slice(0, 4),
-        })
-        .select('id')
-        .single()
-      if (histErr) console.error('[/api/ask] history save failed:', histErr)
-      else savedId = saved?.id ?? null
-    }
+    const { data: saved, error: histErr } = await service
+      .from('ask_history')
+      .insert({
+        user_id:   user?.id ?? null,
+        ip_hash:   user ? null : ipHash,
+        question:  question.trim(),
+        answer,
+        citations: citations.slice(0, 4),
+      })
+      .select('id')
+      .single()
+    if (histErr) console.error('[/api/ask] history save failed:', histErr)
+    else savedId = saved?.id ?? null
 
     const remaining = limit - usedCount - 1
 

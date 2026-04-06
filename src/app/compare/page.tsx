@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink, Scale, FileText, Building2, MapPin } from 'luc
 import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
 import CompareSummaryPanel from '@/components/CompareSummaryPanel'
+import RelatedComparisons from '@/components/RelatedComparisons'
 
 // ─── 메타데이터 ─────────────────────────────────────────
 export const metadata = { title: 'Compare — PH-Law' }
@@ -256,6 +257,9 @@ export default async function ComparePage({
           </div>
           <DocPanel doc={docB} />
         </div>
+
+        {/* Related Comparisons */}
+        <RelatedComparisons currentRefA={docA.refNo} currentRefB={docB.refNo} />
 
       </div>
     </div>

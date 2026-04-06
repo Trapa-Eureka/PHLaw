@@ -13,6 +13,7 @@ import {
   ImagePlus,
   X,
 } from "lucide-react";
+import AiFeedback from "@/components/AiFeedback";
 
 type Citation = {
   type: "law" | "case";
@@ -49,6 +50,7 @@ const EXAMPLE_QUESTIONS = [
 export default function AskPage() {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
+  const [answerRefId, setAnswerRefId] = useState<string | null>(null);
   const [citations, setCitations] = useState<Citation[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -150,6 +152,7 @@ export default function AskPage() {
         setError(data.error ?? "Something went wrong.");
       } else {
         setAnswer(data.answer);
+        setAnswerRefId(data.savedId ?? null);
         setCitations(data.citations ?? []);
         setRemaining(data.remaining ?? null);
         setLimit(data.limit ?? 3);
@@ -409,6 +412,7 @@ export default function AskPage() {
               <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
                 {answer}
               </p>
+              <AiFeedback feature="ask" refId={answerRefId} />
             </div>
 
             {/* 남은 횟수 표시 */}

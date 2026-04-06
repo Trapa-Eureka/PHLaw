@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+import { createServiceClient, createClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, getClientIp, hashIp, type RateLimitConfig } from '@/lib/rateLimit'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -11,6 +12,12 @@ export async function POST(req: NextRequest) {
     // ── Rate Limit ──
     const rl = await checkRateLimit(req, RATE_CFG)
     if (!rl.allowed) return rateLimitResponse(rl)
+
+    // ── 사용자 확인 ──
+    const supabaseAuth = await createClient()
+    const { data: { user } } = await supabaseAuth.auth.getUser()
+    const rawIp  = getClientIp(req)
+    const ipHash = await hashIp(rawIp)
 
     const { docA, docB } = await req.json() as {
       docA: { title: string; refNo: string | null; type: string; body: string | null }
@@ -71,6 +78,22 @@ Provide your comparison in the following JSON format (respond with JSON only, no
 
     const result = JSON.parse(jsonMatch[0])
     await recordRateLimit(RATE_CFG, rl)
+
+    // ── 비교 이력 저장 ──
+    const service = createServiceClient()
+    const { error: histErr } = await service.from('compare_history').insert({
+      user_id:     user?.id ?? null,
+      ip_hash:     user ? null : ipHash,
+      doc_a_type:  docA.type,
+      doc_a_title: docA.title,
+      doc_a_ref:   docA.refNo ?? null,
+      doc_b_type:  docB.type,
+      doc_b_title: docB.title,
+      doc_b_ref:   docB.refNo ?? null,
+      result,
+    })
+    if (histErr) console.error('[compare/summary] history save failed:', histErr)
+
     return NextResponse.json(result)
 
   } catch (err) {

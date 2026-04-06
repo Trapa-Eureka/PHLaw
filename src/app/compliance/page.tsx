@@ -17,6 +17,7 @@ import {
   ChevronDown,
   Check,
 } from "lucide-react";
+import AiFeedback from "@/components/AiFeedback";
 import type {
   ComplianceResult,
   ComplianceArea,
@@ -185,6 +186,7 @@ export default function CompliancePage() {
 
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ComplianceResult | null>(null);
+  const [resultRefId, setResultRefId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -241,6 +243,7 @@ export default function CompliancePage() {
       }
 
       setResult(data as ComplianceResult);
+      setResultRefId(data.savedId ?? null);
       if (data.remaining !== undefined) {
         setRemaining(data.remaining);
         setIsLoggedIn(data.isLoggedIn ?? false);
@@ -387,6 +390,7 @@ export default function CompliancePage() {
               <p className="text-sm text-gray-700 leading-relaxed">
                 {result.summary}
               </p>
+              <AiFeedback feature="compliance" refId={resultRefId} />
             </div>
 
             {/* Compliance areas */}

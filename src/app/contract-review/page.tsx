@@ -17,6 +17,7 @@ import {
   LogIn,
 } from "lucide-react";
 import type { ReviewResult, RiskItem } from "@/app/api/contract-review/route";
+import AiFeedback from "@/components/AiFeedback";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -340,6 +341,7 @@ export default function ContractReviewPage() {
   const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ReviewResult | null>(null);
+  const [resultRefId, setResultRefId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState<number | null>(null);
   const [limit, setLimit] = useState<number>(1);
@@ -411,6 +413,7 @@ export default function ContractReviewPage() {
         setError(json.error ?? "Analysis failed. Please try again.");
       } else {
         setResult(json as ReviewResult);
+        setResultRefId(json.savedId ?? null);
         setRemaining(json.remaining ?? null);
         setLimit(json.limit ?? 1);
         setIsLoggedIn(json.isLoggedIn ?? false);
@@ -700,6 +703,11 @@ export default function ContractReviewPage() {
                   </span>
                 )}
               </div>
+            </div>
+
+            {/* Feedback */}
+            <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
+              <AiFeedback feature="contract_review" refId={resultRefId} />
             </div>
 
             {/* Download button */}

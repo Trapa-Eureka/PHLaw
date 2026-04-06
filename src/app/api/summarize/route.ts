@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { createServiceClient } from '@/lib/supabase/server'
-import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+import { createServiceClient, createClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, getClientIp, hashIp, type RateLimitConfig } from '@/lib/rateLimit'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -38,6 +38,12 @@ export async function GET(request: NextRequest) {
   // ── Rate Limit ──
   const rl = await checkRateLimit(request, RATE_CFG)
   if (!rl.allowed) return rateLimitResponse(rl)
+
+  // ── 사용자 확인 ──
+  const supabaseAuth = await createClient()
+  const { data: { user } } = await supabaseAuth.auth.getUser()
+  const rawIp  = getClientIp(request)
+  const ipHash = await hashIp(rawIp)
 
   const supabase = createServiceClient()
 
@@ -82,6 +88,16 @@ export async function GET(request: NextRequest) {
 
     // 캐시 히트
     if (cachedSummary) {
+      // 요약 요청 로그 (캐시 히트)
+      supabase.from('summarize_log').insert({
+        user_id:   user?.id ?? null,
+        ip_hash:   user ? null : ipHash,
+        doc_type:  type,
+        doc_id:    id,
+        doc_title: title || null,
+        cached:    true,
+      }).then(({ error }) => { if (error) console.error('[summarize] log insert failed:', error) })
+
       return NextResponse.json({ summary: cachedSummary, cached: true })
     }
 
@@ -115,6 +131,17 @@ export async function GET(request: NextRequest) {
     if (updateErr) {
       console.warn('summary cache save failed (migration may not be applied):', updateErr.message)
     }
+
+    // 요약 요청 로그 (신규 생성)
+    const { error: logErr } = await supabase.from('summarize_log').insert({
+      user_id:   user?.id ?? null,
+      ip_hash:   user ? null : ipHash,
+      doc_type:  type,
+      doc_id:    id,
+      doc_title: title || null,
+      cached:    false,
+    })
+    if (logErr) console.error('[summarize] log insert failed:', logErr)
 
     await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ summary, cached: false })
