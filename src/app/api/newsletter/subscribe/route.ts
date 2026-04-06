@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'newsletter_subscribe', limitAnon: 3, limitLoggedIn: 5 }
 
 export async function POST(req: NextRequest) {
   try {
+    // ── Rate Limit ──
+    const rl = await checkRateLimit(req, RATE_CFG)
+    if (!rl.allowed) return rateLimitResponse(rl)
+
     const { email } = await req.json()
     if (!email || typeof email !== 'string') {
       return NextResponse.json({ error: 'Email is required.' }, { status: 400 })
@@ -30,6 +37,7 @@ export async function POST(req: NextRequest) {
         .from('newsletter_subscribers')
         .update({ is_active: true })
         .eq('id', existing.id)
+      await recordRateLimit(RATE_CFG, rl)
       return NextResponse.json({ message: 'resubscribed' })
     }
 
@@ -40,6 +48,7 @@ export async function POST(req: NextRequest) {
 
     if (error) throw error
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ message: 'subscribed' })
   } catch (err) {
     console.error('[newsletter/subscribe]', err)

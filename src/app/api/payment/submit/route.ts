@@ -3,9 +3,16 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { FORM_TEMPLATES } from '@/data/formTemplates'
 import nodemailer from 'nodemailer'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'payment_submit', limitAnon: 0, limitLoggedIn: 5 }
 
 export async function POST(req: NextRequest) {
   try {
+    // ── Rate Limit ──
+    const rl = await checkRateLimit(req, RATE_CFG)
+    if (!rl.allowed) return rateLimitResponse(rl)
+
     // ── 1. 로그인 확인 ─────────────────────────────────────
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
@@ -73,6 +80,7 @@ export async function POST(req: NextRequest) {
       userEmail: user.email ?? '',
     }).catch(e => console.error('[payment/submit] notification error:', e))
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ success: true, requestId: inserted.id })
 
   } catch (err) {

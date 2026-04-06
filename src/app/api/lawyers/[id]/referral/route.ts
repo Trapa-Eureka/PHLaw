@@ -1,9 +1,16 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
 
-export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+const RATE_CFG: RateLimitConfig = { endpoint: 'lawyers_referral', limitAnon: 10, limitLoggedIn: 20 }
+
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
+
+  // ── Rate Limit ──
+  const rl = await checkRateLimit(req, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
 
   const supabase = createServiceClient()
 
@@ -20,5 +27,6 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       .eq('id', id)
   }
 
+  await recordRateLimit(RATE_CFG, rl)
   return NextResponse.json({ ok: true })
 }

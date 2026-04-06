@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
+const RATE_CFG: RateLimitConfig = { endpoint: 'compare_summary', limitAnon: 3, limitLoggedIn: 10 }
+
 export async function POST(req: NextRequest) {
   try {
+    // ── Rate Limit ──
+    const rl = await checkRateLimit(req, RATE_CFG)
+    if (!rl.allowed) return rateLimitResponse(rl)
+
     const { docA, docB } = await req.json() as {
       docA: { title: string; refNo: string | null; type: string; body: string | null }
       docB: { title: string; refNo: string | null; type: string; body: string | null }
@@ -63,6 +70,7 @@ Provide your comparison in the following JSON format (respond with JSON only, no
     }
 
     const result = JSON.parse(jsonMatch[0])
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json(result)
 
   } catch (err) {

@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'admin_auth', limitAnon: 5, limitLoggedIn: 5, windowHours: 1 }
 
 export async function POST(req: NextRequest) {
+  // ── Rate Limit (브루트포스 방지: 1시간에 5회) ──
+  const rl = await checkRateLimit(req, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
+
   const { secret } = await req.json()
+
+  // 성공/실패 모두 카운트 (브루트포스 시도 자체를 제한)
+  await recordRateLimit(RATE_CFG, rl)
 
   if (!secret || secret !== process.env.ADMIN_SECRET) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'autocomplete', limitAnon: 100, limitLoggedIn: 200 }
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get('q')?.trim() ?? ''
   if (q.length < 2) return NextResponse.json({ suggestions: [] })
+
+  // ── Rate Limit ──
+  const rl = await checkRateLimit(req, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
 
   const supabase = createServiceClient()
   const pattern  = `%${q}%`
@@ -64,5 +71,6 @@ export async function GET(req: NextRequest) {
     })
   }
 
+  await recordRateLimit(RATE_CFG, rl)
   return NextResponse.json({ suggestions: suggestions.slice(0, 8) })
 }

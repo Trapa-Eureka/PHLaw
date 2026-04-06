@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'summarize', limitAnon: 5, limitLoggedIn: 20 }
 
 const PROMPTS: Record<string, string> = {
   law: `You are a legal analyst specializing in Philippine law. Read the law below and write a concise 3–5 sentence summary covering:
@@ -31,6 +34,10 @@ export async function GET(request: NextRequest) {
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json({ error: 'ANTHROPIC_API_KEY not configured' }, { status: 503 })
   }
+
+  // ── Rate Limit ──
+  const rl = await checkRateLimit(request, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
 
   const supabase = createServiceClient()
 
@@ -109,6 +116,7 @@ export async function GET(request: NextRequest) {
       console.warn('summary cache save failed (migration may not be applied):', updateErr.message)
     }
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ summary, cached: false })
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)

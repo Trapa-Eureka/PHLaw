@@ -181,8 +181,9 @@ export async function proxy(request: NextRequest) {
   const userAgent = request.headers.get('user-agent') ?? ''
   const detect    = detectAttack(pathname, search, userAgent)
 
-  // IP 추출
+  // IP 추출 (Vercel 신뢰 헤더 우선)
   const ip =
+    request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ??
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
     request.headers.get('x-real-ip') ??
     'unknown'

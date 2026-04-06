@@ -1,7 +1,13 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
 
-export async function GET(req: Request) {
+const RATE_CFG: RateLimitConfig = { endpoint: 'lawyers_list', limitAnon: 60, limitLoggedIn: 120 }
+
+export async function GET(req: NextRequest) {
+  // ── Rate Limit ──
+  const rl = await checkRateLimit(req, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
   const { searchParams } = new URL(req.url)
   const spec  = searchParams.get('spec')?.trim() ?? ''
   const city  = searchParams.get('city')?.trim() ?? ''
@@ -33,6 +39,7 @@ export async function GET(req: Request) {
     .select('id', { count: 'exact', head: true })
     .eq('listing_type', 'free')
 
+  await recordRateLimit(RATE_CFG, rl)
   return NextResponse.json({
     lawyers:  lawyers ?? [],
     total:    (lawyers ?? []).length,

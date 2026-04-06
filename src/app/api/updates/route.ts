@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'updates', limitAnon: 60, limitLoggedIn: 120 }
 
 export async function GET(request: NextRequest) {
+  // ── Rate Limit ──
+  const rl = await checkRateLimit(request, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
+
   const { searchParams } = new URL(request.url)
   const limit = Math.min(parseInt(searchParams.get('limit') ?? '20'), 50)
   const type = searchParams.get('type') // 'new' | 'updated' | null(전체)
@@ -23,6 +30,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await query
     if (error) throw error
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ updates: data ?? [], count: data?.length ?? 0 })
   } catch (err) {
     console.error('Updates API error:', err)

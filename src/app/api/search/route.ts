@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { embedQuery } from '@/lib/embed'
 import type { LawCategory, SearchResult } from '@/lib/supabase/types'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'search', limitAnon: 30, limitLoggedIn: 100 }
 
 const TEXT_LIMIT   = 50   // 텍스트 검색 최대 건수
 const VECTOR_LIMIT = 30   // 벡터 검색 최대 건수
@@ -44,6 +47,10 @@ function extractSnippet(text: string | null, query: string, maxLength = 200): st
 // ─── API 핸들러 ────────────────────────────────────────────────
 
 export async function GET(request: NextRequest) {
+  // ── Rate Limit ──
+  const rl = await checkRateLimit(request, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
+
   const { searchParams } = new URL(request.url)
   const query    = searchParams.get('q')?.trim()
   const category = searchParams.get('category') as LawCategory | null
@@ -276,6 +283,7 @@ export async function GET(request: NextRequest) {
     const start      = (page - 1) * perPage
     const pageResults = finalResults.slice(start, start + perPage)
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({
       results:    pageResults,
       total,

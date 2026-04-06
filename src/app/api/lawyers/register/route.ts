@@ -1,9 +1,16 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { FREE_LISTING_LIMIT } from '@/data/lawyerData'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
 
-export async function POST(req: Request) {
+const RATE_CFG: RateLimitConfig = { endpoint: 'lawyers_register', limitAnon: 3, limitLoggedIn: 5 }
+
+export async function POST(req: NextRequest) {
   try {
+    // ── Rate Limit ──
+    const rl = await checkRateLimit(req, RATE_CFG)
+    if (!rl.allowed) return rateLimitResponse(rl)
+
     const body = await req.json()
     const { name, email, city, specializations } = body
 
@@ -60,6 +67,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Registration failed. Please try again.' }, { status: 500 })
     }
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ message: 'Registration submitted successfully.', listing_type })
   } catch (err) {
     console.error('Lawyer register error:', err)

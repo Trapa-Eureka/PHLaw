@@ -1,23 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
+import { getClientIp, hashIp } from '@/lib/rateLimit'
 
 const LIMIT_ANON     = 3
 const LIMIT_LOGGEDIN = 10
-
-async function hashIp(ip: string): Promise<string> {
-  const data = new TextEncoder().encode(ip + (process.env.ADMIN_SECRET ?? 'phlaw'))
-  const hash = await crypto.subtle.digest('SHA-256', data)
-  return Array.from(new Uint8Array(hash)).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('')
-}
 
 export async function GET(req: NextRequest) {
   try {
     const supabaseAuth = await createClient()
     const { data: { user } } = await supabaseAuth.auth.getUser()
 
-    const rawIp  = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-                ?? req.headers.get('x-real-ip')
-                ?? '0.0.0.0'
+    const rawIp  = getClientIp(req)
     const ipHash = await hashIp(rawIp)
     const limit  = user ? LIMIT_LOGGEDIN : LIMIT_ANON
 
