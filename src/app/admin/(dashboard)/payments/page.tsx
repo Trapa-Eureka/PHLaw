@@ -24,7 +24,7 @@ export default async function AdminPaymentsPage() {
   // admin_session 쿠키가 path='/'로 설정되어 있어야 /api/* 요청에도 전송됨
 
   if (!session || session !== process.env.ADMIN_SECRET) {
-    redirect('/admin')
+    redirect('/admin/login')
   }
 
   // ── 결제 요청 + 유저 정보 조회 ─────────────────────────

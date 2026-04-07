@@ -24,7 +24,7 @@ export default function AdminLoginPage() {
     setLoading(false);
 
     if (res.ok) {
-      router.push("/admin/payments");
+      router.push("/admin");
     } else {
       setError("Incorrect admin password.");
     }
@@ -35,7 +35,7 @@ export default function AdminLoginPage() {
       <div className="max-w-sm w-full">
         <div className="text-center mb-8">
           <h1 className="text-xl font-bold text-gray-900">PH-Law Admin</h1>
-          <p className="text-xs text-gray-500 mt-1">Payment Management</p>
+          <p className="text-xs text-gray-500 mt-1">Sign in to continue</p>
         </div>
 
         <div className="bg-white rounded-xl border border-gray-200 p-6">
