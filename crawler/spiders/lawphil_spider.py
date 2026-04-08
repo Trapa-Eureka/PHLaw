@@ -82,6 +82,25 @@ def parse_ra_page(html: str, url: str) -> Optional[Tuple[Dict, Optional[str]]]:
     if not title or len(raw_text) < 100:
         return None
 
+    # AMENDED BY / REPEALED BY 파싱
+    # LawPhil 패턴: "AMENDED BY: Republic Act No. XXXX" 또는 인라인 텍스트
+    amended_by: Optional[str] = None
+    repealed_by: Optional[str] = None
+
+    amended_match = re.search(
+        r"amended\s+by[:\s]+([^\n\r]{5,120})",
+        raw_text[:3000], re.I,
+    )
+    if amended_match:
+        amended_by = amended_match.group(1).strip().rstrip(".")
+
+    repealed_match = re.search(
+        r"repealed\s+by[:\s]+([^\n\r]{5,120})",
+        raw_text[:3000], re.I,
+    )
+    if repealed_match:
+        repealed_by = repealed_match.group(1).strip().rstrip(".")
+
     # DOCX / PDF 다운로드 링크 탐지
     doc_url: Optional[str] = None
     base = url.rsplit("/", 1)[0]
@@ -100,6 +119,8 @@ def parse_ra_page(html: str, url: str) -> Optional[Tuple[Dict, Optional[str]]]:
         "raw_text":        raw_text[:50000],
         "date_enacted":    date_enacted,
         "language":        "en",
+        "amended_by":      amended_by,
+        "repealed_by":     repealed_by,
         "scraped_at":      datetime.utcnow().isoformat(),
     }
     return data, doc_url

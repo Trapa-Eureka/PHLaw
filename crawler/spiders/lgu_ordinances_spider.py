@@ -1038,6 +1038,114 @@ async def crawl_cdo(limit: Optional[int] = None) -> Tuple[int, int, int]:
 
 
 # ─────────────────────────────────────────────
+# 11. Quezon City — Blogger API (JSON)
+# ─────────────────────────────────────────────
+# 소스: https://qclegislation.blogspot.com
+# Blogger Atom JSON API 사용 — HTML 스크레이핑보다 안정적
+
+QC_BLOGGER_API = (
+    "https://qclegislation.blogspot.com/feeds/posts/default"
+    "?start-index={start}&max-results=50&alt=json"
+)
+
+
+async def crawl_quezon_city(limit: Optional[int] = None) -> Tuple[int, int, int]:
+    """Quezon City 조례 수집 (Blogger JSON API)"""
+    import json as _json
+    added = updated = failed = 0
+    start = 1
+
+    while True:
+        api_url = QC_BLOGGER_API.format(start=start)
+        logger.info(f"[Quezon City] Blogger API start={start}")
+        try:
+            html = await fetch(api_url, extra_headers={"Accept": "application/json"})
+            payload = _json.loads(html)
+        except Exception as e:
+            logger.error(f"[Quezon City] API fetch failed (start={start}): {e}")
+            break
+
+        entries = payload.get("feed", {}).get("entry", [])
+        if not entries:
+            break
+
+        for entry in entries:
+            try:
+                title = entry.get("title", {}).get("$t", "").strip()
+                if not title:
+                    continue
+
+                # 본문 내용
+                content = (
+                    entry.get("content", {}).get("$t", "")
+                    or entry.get("summary", {}).get("$t", "")
+                )
+
+                # 날짜
+                published = entry.get("published", {}).get("$t", "")
+                date_enacted = published[:10] if published else None
+
+                # 원문 링크
+                source_url = ""
+                for link in entry.get("link", []):
+                    if link.get("rel") == "alternate":
+                        source_url = link.get("href", "")
+                        break
+
+                if not source_url:
+                    continue
+
+                # 조례 번호 추출
+                ord_match = re.search(
+                    r"(?:Ordinance|Resolution|Ord\.?|Res\.?)\s*(?:No\.?)?\s*([\w\-]+)",
+                    title, re.I,
+                )
+                ordinance_no = ord_match.group(0).strip() if ord_match else None
+
+                # HTML 태그 제거
+                from bs4 import BeautifulSoup as _BS
+                raw_text = _BS(content, "lxml").get_text(separator="\n", strip=True) if content else ""
+
+                record: Dict[str, Any] = {
+                    "lgu_name":        "Quezon City",
+                    "lgu_type":        "city",
+                    "region":          "NCR",
+                    "province":        None,
+                    "ordinance_no":    ordinance_no,
+                    "title":           title,
+                    "date_enacted":    date_enacted,
+                    "source_url":      source_url,
+                    "document_format": "html",
+                    "raw_text":        raw_text[:20000] or None,
+                    "scraped_at":      datetime.utcnow().isoformat(),
+                }
+
+                _, status = await upsert_lgu_ordinance(record)
+                if status == "new":
+                    added += 1
+                elif status == "updated":
+                    updated += 1
+                elif status == "failed":
+                    failed += 1
+
+                if limit and (added + updated) >= limit:
+                    logger.info(f"[Quezon City] New: {added}, Updated: {updated}, Failed: {failed}")
+                    return added, updated, failed
+
+            except Exception as e:
+                logger.error(f"[Quezon City] entry error: {e}")
+                failed += 1
+                continue
+
+        if len(entries) < 50:
+            break
+        start += 50
+
+    logger.info(f"[Quezon City] New: {added}, Updated: {updated}, Failed: {failed}")
+    return added, updated, failed
+
+
+# ─────────────────────────────────────────────
 # 통합 진입점
 # ─────────────────────────────────────────────
 
@@ -1051,7 +1159,7 @@ async def crawl_lgu_ordinances(
     Args:
         limit_per_source: 소스별 최대 수집 건수 (None = 무제한)
         sources: ['valenzuela','davao','marikina','sanjuan','gensantos',
-                  'iloilo','bacolod','muntinlupa','iligan','cdo'] 중 선택. None = 전체
+                  'iloilo','bacolod','muntinlupa','iligan','cdo','quezon'] 중 선택. None = 전체
     """
     run_all    = sources is None
     started_at = datetime.utcnow().isoformat()
@@ -1078,6 +1186,8 @@ async def crawl_lgu_ordinances(
         tasks.append(("Iligan",          crawl_iligan(limit_per_source)))
     if run_all or "cdo" in (sources or []):
         tasks.append(("Cagayan de Oro",  crawl_cdo(limit_per_source)))
+    if run_all or "quezon" in (sources or []):
+        tasks.append(("Quezon City",     crawl_quezon_city(limit_per_source)))
 
     for label, coro in tasks:
         logger.info(f"=== 자치법규 수집: {label} ===")

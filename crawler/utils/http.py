@@ -1,6 +1,7 @@
 """공통 HTTP 유틸리티 — rate limit, retry, User-Agent 처리"""
 
 import asyncio
+import os
 import random
 import logging
 from typing import Dict, Optional
@@ -66,6 +67,23 @@ async def fetch(url: str, timeout: int = 30, extra_headers: Optional[Dict[str, s
         response = await client.get(url)
         response.raise_for_status()
         logger.info(f"Fetched {url} [{response.status_code}]")
+        return response.text
+
+
+async def proxy_fetch(url: str, timeout: int = 60) -> str:
+    """
+    ScraperAPI 프록시를 통한 403 차단 우회 fetch.
+    DOLE / SEC / OG-AO 등 IP 차단 사이트 전용.
+    .env에 SCRAPERAPI_KEY 필요 (무료: 1,000크레딧/월 — scraperapi.com).
+    """
+    api_key = os.getenv("SCRAPERAPI_KEY", "")
+    if not api_key:
+        raise ValueError("SCRAPERAPI_KEY가 .env에 없습니다. scraperapi.com에서 무료 발급 후 추가하세요.")
+    proxy_url = f"https://api.scraperapi.com?api_key={api_key}&url={url}"
+    async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
+        response = await client.get(proxy_url)
+        response.raise_for_status()
+        logger.info(f"[ScraperAPI] {url} [{response.status_code}]")
         return response.text
 
 

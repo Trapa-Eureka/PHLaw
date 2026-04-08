@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from bs4 import BeautifulSoup
 
 from parsers.docx_parser import auto_convert
-from utils.http import fetch, download_file
+from utils.http import fetch, proxy_fetch, download_file
 from utils.ingest import upsert_admin_issuance, log_crawl
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ async def crawl_og_administrative_orders(limit: Optional[int] = None) -> Tuple[i
         url = f"{OG_AO_INDEX}page/{page}/" if page > 1 else OG_AO_INDEX
         logger.info(f"[OG-AO] page {page}: {url}")
         try:
-            html = await fetch(url)
+            html = await proxy_fetch(url)
         except Exception as e:
             logger.error(f"[OG-AO] fetch failed page {page}: {e}")
             break
@@ -192,20 +192,38 @@ BIR_CMS_HDRS  = {
 
 # 연구로 확인된 데이터셋 코드 (브라우저 Network 탭에서 bir-cms-ws 요청으로 확인)
 _BIR_KNOWN_CODES: Dict[Tuple[str, int], str] = {
+    # RR (Revenue Regulations) — 2020~2025 전부 확인됨
+    ("RR",  2020): "3631",
+    ("RR",  2021): "3627",
+    ("RR",  2022): "3626",
+    ("RR",  2023): "3625",
     ("RR",  2024): "3624",
-    ("RMC", 2024): "3684",
     ("RR",  2025): "3623",
+    # RMC (Revenue Memorandum Circulars) — 2020~2025 전부 확인됨
+    ("RMC", 2020): "3688",
+    ("RMC", 2021): "3687",
+    ("RMC", 2022): "3686",
+    ("RMC", 2023): "3685",
+    ("RMC", 2024): "3684",
     ("RMC", 2025): "3683",
 }
 
 # 연도별 페이지 URL (코드 동적 발견용)
 BIR_YEAR_PAGES: Dict[str, Dict[int, str]] = {
     "RR": {
+        2020: "https://www.bir.gov.ph/2020-Revenue-Regulations",
+        2021: "https://www.bir.gov.ph/2021-Revenue-Regulations",
+        2022: "https://www.bir.gov.ph/2022-Revenue-Regulations",
+        2023: "https://www.bir.gov.ph/2023-Revenue-Regulations",
         2024: "https://www.bir.gov.ph/2024-Revenue-Regulations",
         2025: "https://www.bir.gov.ph/2025-Revenue-Regulations",
         2026: "https://www.bir.gov.ph/2026-Revenue-Regulations",
     },
     "RMC": {
+        2020: "https://www.bir.gov.ph/2020-Revenue-Memorandum-Circulars",
+        2021: "https://www.bir.gov.ph/2021-Revenue-Memorandum-Circulars",
+        2022: "https://www.bir.gov.ph/2022-Revenue-Memorandum-Circulars",
+        2023: "https://www.bir.gov.ph/2023-Revenue-Memorandum-Circulars",
         2024: "https://www.bir.gov.ph/2024-Revenue-Memorandum-Circulars",
         2025: "https://www.bir.gov.ph/2025-Revenue-Memorandum-Circulars",
         2026: "https://www.bir.gov.ph/2026-Revenue-Memorandum-Circulars",
@@ -388,7 +406,7 @@ async def crawl_dole(limit: Optional[int] = None) -> Tuple[int, int, int]:
         url = f"{DOLE_INDEX}page/{page}/" if page > 1 else DOLE_INDEX
         logger.info(f"[DOLE] page {page}: {url}")
         try:
-            html = await fetch(url)
+            html = await proxy_fetch(url)
         except Exception as e:
             logger.error(f"[DOLE] fetch failed page {page}: {e}")
             break
@@ -480,7 +498,7 @@ async def crawl_sec(limit: Optional[int] = None) -> Tuple[int, int, int]:
 
     logger.info(f"[SEC] index: {SEC_INDEX}")
     try:
-        html = await fetch(SEC_INDEX)
+        html = await proxy_fetch(SEC_INDEX)
     except Exception as e:
         logger.error(f"[SEC] fetch index failed: {e}")
         return added, updated, failed

@@ -5,8 +5,10 @@ PH-Law 전체 크롤러 실행 스크립트
   python run_all.py              # 2024/2025 전체 수집 (최초 1회)
   python run_all.py --update     # 최신 항목만 빠르게 확인 (일상 업데이트용)
   python run_all.py --test       # 카테고리별 5건씩 동작 확인
-  python run_all.py --ra-only    # Republic Acts만 (LawPhil)
-  python run_all.py --eo-only    # Executive Orders만 (LawPhil)
+  python run_all.py --ra-only    # Republic Acts만 (LawPhil) — 기본 2024~2025
+  python run_all.py --ra-only --year-from=2006 --year-to=2023  # RA 역사 수집
+  python run_all.py --eo-only    # Executive Orders만 (LawPhil) — 기본 2024~2025
+  python run_all.py --eo-only --year-from=2006 --year-to=2023  # EO 역사 수집
   python run_all.py --juris-only # 판례만 (SC E-Library — 기본 소스)
   python run_all.py --juris-lawphil # 판례만 (LawPhil — 레거시)
   python run_all.py --admin-only # 행정규칙만 (BIR, DOLE, SEC, Official Gazette AO)
@@ -137,12 +139,22 @@ async def main():
     logger.info(f"=== {mode_label} | years={years} ===")
 
     if run_ra or run_all_cats:
-        logger.info("--- Republic Acts 수집 시작 (LawPhil) ---")
-        await crawl_ra_list(limit=limit_ra, years=years)
+        if year_from and year_to:
+            ra_years = list(range(year_from, year_to + 1))
+            logger.info(f"--- Republic Acts 역사 수집 시작 (LawPhil {year_from}~{year_to}) ---")
+            await crawl_ra_list(limit=limit_ra, years=ra_years)
+        else:
+            logger.info("--- Republic Acts 수집 시작 (LawPhil) ---")
+            await crawl_ra_list(limit=limit_ra, years=years)
 
     if run_eo or run_all_cats:
-        logger.info("--- Executive Orders 수집 시작 (LawPhil) ---")
-        await crawl_executive_orders(limit=limit_eo, years=years)
+        if year_from and year_to:
+            eo_years = list(range(year_from, year_to + 1))
+            logger.info(f"--- Executive Orders 역사 수집 시작 (LawPhil {year_from}~{year_to}) ---")
+            await crawl_executive_orders(limit=limit_eo, years=eo_years)
+        else:
+            logger.info("--- Executive Orders 수집 시작 (LawPhil) ---")
+            await crawl_executive_orders(limit=limit_eo, years=years)
 
     # 판례: SC E-Library가 기본, --juris-lawphil 플래그로 LawPhil 레거시 사용 가능
     if run_juris or run_all_cats:
