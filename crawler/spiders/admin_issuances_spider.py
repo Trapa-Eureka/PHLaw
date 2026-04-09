@@ -22,7 +22,8 @@ from bs4 import BeautifulSoup
 
 from parsers.docx_parser import auto_convert
 from utils.http import fetch, proxy_fetch, download_file
-from utils.ingest import upsert_admin_issuance, log_crawl
+from utils.playwright_http import patchright_fetch
+from utils.ingest import upsert_admin_issuance, log_crawl, _check_existing
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +85,7 @@ async def crawl_og_administrative_orders(limit: Optional[int] = None) -> Tuple[i
         url = f"{OG_AO_INDEX}page/{page}/" if page > 1 else OG_AO_INDEX
         logger.info(f"[OG-AO] page {page}: {url}")
         try:
-            html = await proxy_fetch(url)
+            html = await patchright_fetch(url)
         except Exception as e:
             logger.error(f"[OG-AO] fetch failed page {page}: {e}")
             break
@@ -112,8 +113,8 @@ async def crawl_og_administrative_orders(limit: Optional[int] = None) -> Tuple[i
             date_issued = _parse_date(date_str) if date_str else None
 
             try:
-                # 개별 페이지 방문 → 본문 수집
-                detail_html = await fetch(post_url)
+                # 개별 페이지 방문 → 본문 수집 (OG-AO 상세 페이지도 Cloudflare 차단)
+                detail_html = await patchright_fetch(post_url)
                 detail_soup = BeautifulSoup(detail_html, "lxml")
                 content_div = (
                     detail_soup.find("div", class_=re.compile(r"entry-content|post-content|content"))
@@ -324,6 +325,12 @@ async def _bir_fetch_year(
         source_url  = pdf_url or f"https://www.bir.gov.ph/{year}-{prefix.replace('RR', 'Revenue-Regulations').replace('RMC', 'Revenue-Memorandum-Circulars')}"
 
         try:
+            # DB에 이미 존재하면 PDF 다운로드 skip
+            existing = _check_existing("admin_issuances", source_url)
+            if existing and existing.get("markdown_content"):
+                logger.debug(f"[BIR] skip (already in DB): {issuance_no}")
+                continue
+
             markdown_content: Optional[str] = None
             if pdf_url:
                 markdown_content = await _download_and_convert(pdf_url)
@@ -406,7 +413,7 @@ async def crawl_dole(limit: Optional[int] = None) -> Tuple[int, int, int]:
         url = f"{DOLE_INDEX}page/{page}/" if page > 1 else DOLE_INDEX
         logger.info(f"[DOLE] page {page}: {url}")
         try:
-            html = await proxy_fetch(url)
+            html = await patchright_fetch(url)
         except Exception as e:
             logger.error(f"[DOLE] fetch failed page {page}: {e}")
             break
@@ -435,7 +442,7 @@ async def crawl_dole(limit: Optional[int] = None) -> Tuple[int, int, int]:
             date_issued = _parse_date(date_str) if date_str else None
 
             try:
-                detail_html = await fetch(post_url)
+                detail_html = await patchright_fetch(post_url)
                 detail_soup = BeautifulSoup(detail_html, "lxml")
                 content_div = detail_soup.find("div", class_=re.compile(r"entry-content|post-content"))
                 raw_text = content_div.get_text(separator="\n", strip=True) if content_div else ""
@@ -489,7 +496,7 @@ async def crawl_dole(limit: Optional[int] = None) -> Tuple[int, int, int]:
 # ─────────────────────────────────────────────
 
 SEC_BASE  = "https://www.sec.gov.ph"
-SEC_INDEX = "https://www.sec.gov.ph/memorandum-circulars/"
+SEC_INDEX = "https://www.sec.gov.ph/sec-issuances/memorandum-circulars/by-year/"
 
 
 async def crawl_sec(limit: Optional[int] = None) -> Tuple[int, int, int]:
@@ -498,7 +505,7 @@ async def crawl_sec(limit: Optional[int] = None) -> Tuple[int, int, int]:
 
     logger.info(f"[SEC] index: {SEC_INDEX}")
     try:
-        html = await proxy_fetch(SEC_INDEX)
+        html = await patchright_fetch(SEC_INDEX)
     except Exception as e:
         logger.error(f"[SEC] fetch index failed: {e}")
         return added, updated, failed

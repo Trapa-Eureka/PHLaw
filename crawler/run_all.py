@@ -172,8 +172,13 @@ async def main():
         await crawl_jurisprudence(limit_per_month=limit_juris, years=juris_years)
 
     if run_admin or run_all_cats:
-        logger.info("--- 행정규칙 수집 시작 (BIR / DOLE / SEC / OG-AO) ---")
-        await crawl_admin_issuances(limit_per_source=limit_admin, years=years)
+        if year_from and year_to:
+            admin_years = list(range(year_from, year_to + 1))
+            logger.info(f"--- 행정규칙 역사 수집 시작 (BIR {year_from}~{year_to}) ---")
+            await crawl_admin_issuances(limit_per_source=limit_admin, years=admin_years)
+        else:
+            logger.info("--- 행정규칙 수집 시작 (BIR / DOLE / SEC / OG-AO) ---")
+            await crawl_admin_issuances(limit_per_source=limit_admin, years=years)
 
     if run_lgu or run_all_cats:
         logger.info("--- 자치법규 수집 시작 (Valenzuela / Davao / Marikina) ---")

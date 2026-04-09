@@ -77,11 +77,30 @@ export async function POST(req: NextRequest) {
 
       const lawRows = lawsRes.status === 'fulfilled' ? (lawsRes.value.data ?? []) as { id: string; title: string; republic_act_no?: string; similarity: number }[] : []
       if (lawRows.length > 0) {
+        // 피드백 기반 재랭킹: 긍정 피드백이 많은 법령을 우선
+        const lawIds = lawRows.map(l => l.id)
+        const { data: fbScores } = await service
+          .from('law_feedback_scores')
+          .select('law_id, score')
+          .in('law_id', lawIds)
+        const fbMap: Record<string, number> = {}
+        for (const fb of fbScores ?? []) fbMap[fb.law_id] = Number(fb.score)
+
+        const rerankedLaws = [...lawRows].sort((a, b) => {
+          const scoreA = a.similarity + (fbMap[a.id] ?? 0) * 0.05
+          const scoreB = b.similarity + (fbMap[b.id] ?? 0) * 0.05
+          return scoreB - scoreA
+        })
+
         const { data: lawDetails } = await service
           .from('laws')
           .select('id, title, republic_act_no, raw_text')
-          .in('id', lawRows.map(l => l.id))
-        for (const law of (lawDetails ?? []) as { id: string; title: string; republic_act_no: string | null; raw_text: string | null }[]) {
+          .in('id', rerankedLaws.map(l => l.id))
+        // reranked 순서 유지
+        const lawDetailMap = Object.fromEntries((lawDetails ?? []).map((l: { id: string; title: string; republic_act_no: string | null; raw_text: string | null }) => [l.id, l]))
+        for (const row of rerankedLaws) {
+          const law = lawDetailMap[row.id]
+          if (!law) continue
           const snippet = (law.raw_text ?? '').slice(0, 800).replace(/\s+/g, ' ')
           if (snippet.length > 50) {
             contextBlocks.push(`[LAW] ${law.title}\n${snippet}`)

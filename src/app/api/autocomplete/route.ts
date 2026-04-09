@@ -16,7 +16,9 @@ export async function GET(req: NextRequest) {
   const pattern  = `%${q}%`
   const limit    = 6
 
-  const [laws, cases, issuances, ordinances] = await Promise.all([
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+
+  const [laws, cases, issuances, ordinances, trendingRes] = await Promise.all([
     supabase
       .from('laws')
       .select('id, title, republic_act_no, category')
@@ -37,10 +39,38 @@ export async function GET(req: NextRequest) {
       .select('id, title, ordinance_no')
       .or(`title.ilike.${pattern},ordinance_no.ilike.${pattern}`)
       .limit(3),
+    supabase
+      .from('search_log')
+      .select('query')
+      .ilike('query', pattern)
+      .gte('created_at', since)
+      .limit(20),
   ])
+
+  // 트렌딩 검색어 빈도 집계 → 상위 3개
+  const trendingFreq: Record<string, number> = {}
+  for (const row of trendingRes.data ?? []) {
+    const key = row.query.toLowerCase().trim()
+    trendingFreq[key] = (trendingFreq[key] ?? 0) + 1
+  }
+  const trendingTop = Object.entries(trendingFreq)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([query]) => query)
 
   type Suggestion = { id: string; title: string; type: string; refNo: string | null; href: string }
   const suggestions: Suggestion[] = []
+
+  // 트렌딩 검색어를 맨 앞에 추가 (법령/판례 결과와 중복되지 않도록)
+  for (const tq of trendingTop) {
+    suggestions.push({
+      id:    `trending-${tq}`,
+      title: tq,
+      type:  'trending',
+      refNo: null,
+      href:  `/?q=${encodeURIComponent(tq)}`,
+    })
+  }
 
   for (const l of laws.data ?? []) {
     suggestions.push({

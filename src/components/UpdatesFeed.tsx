@@ -182,7 +182,7 @@ export default function UpdatesFeed() {
           <button
             key={tab.value}
             onClick={() => setCategory(tab.value)}
-            className={`w-full px-2.5 py-1 rounded-t text-xs font-medium transition-colors ${
+            className={`w-full px-2.5 py-2 rounded-t text-xs font-medium transition-colors ${
               category === tab.value
                 ? "bg-blue-50 text-blue-700 border border-blue-200 border-b-0"
                 : "text-gray-500 hover:text-gray-700 border-blue-200 border-b"
