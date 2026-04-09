@@ -286,11 +286,11 @@ export async function GET(request: NextRequest) {
     await recordRateLimit(RATE_CFG, rl)
 
     // 검색 쿼리 로깅 (비동기 — 응답 속도에 영향 없음)
-    supabase.from('search_log').insert({
+    void Promise.resolve(supabase.from('search_log').insert({
       query,
       doc_type:     type ?? null,
       result_count: total,
-    }).then(() => {}).catch(() => {})
+    })).catch(() => {})
 
     return NextResponse.json({
       results:    pageResults,
