@@ -11,6 +11,78 @@ const LIMIT_LOGGEDIN = 10
 
 type ImageBlock = { data: string; mediaType: 'image/jpeg' | 'image/png' | 'image/webp' }
 
+// ── ② 질문 유형 감지 → 동적 threshold ───────────────
+function detectQueryType(q: string): { threshold: number } {
+  const specific = /\b(G\.?R\.?\s*(No\.?)?\s*\d+|IN\s+RE\s*:|RA\s*\d+|PD\s*\d+|EO\s*\d+|CA\s*\d+|Republic\s+Act\s+\d+|Presidential\s+Decree\s+\d+)/i
+  return { threshold: specific.test(q) ? 0.4 : 0.2 }
+}
+
+// ── ③ 질문 전처리 (query expansion) ─────────────────
+function expandQuery(q: string): string {
+  const trimmed = q.trim()
+  if (/G\.?R\.?\s*(No\.?)?\s*\d+/i.test(trimmed))
+    return `Philippine Supreme Court jurisprudence decision ruling ${trimmed}`
+  if (/IN\s+RE\s*:/i.test(trimmed))
+    return `Philippine Supreme Court case petition ${trimmed} ruling decision`
+  if (/\b(RA|PD|EO|CA)\s*\d+/i.test(trimmed))
+    return `Philippine law statute ${trimmed} provisions`
+  return trimmed
+}
+
+// ── ⑦ 번호 기반 직접 DB 조회 (GR/RA/PD/EO 패턴 감지) ──
+type DirectResult = {
+  contextBlocks: string[]
+  citations: { type: string; id: string; title: string; refNo: string | null }[]
+}
+async function directLookup(question: string, service: ReturnType<typeof createServiceClient>): Promise<DirectResult> {
+  const blocks: string[] = []
+  const cites:  DirectResult['citations'] = []
+
+  // GR 번호 → 판례 직접 조회
+  const grMatch = question.match(/G\.?R\.?\s*(?:No\.?)?\s*(\d+)/i)
+  if (grMatch) {
+    const { data } = await service
+      .from('jurisprudence')
+      .select('id, gr_no, title, facts, ruling, ratio')
+      .ilike('gr_no', `%${grMatch[1]}%`)
+      .limit(1)
+      .maybeSingle()
+    if (data) {
+      const parts: string[] = []
+      if (data.ruling) parts.push(`RULING: ${data.ruling.slice(0, 900)}`)
+      if (data.facts)  parts.push(`FACTS: ${data.facts.slice(0, 600)}`)
+      if (data.ratio)  parts.push(`RATIO: ${data.ratio.slice(0, 400)}`)
+      if (parts.length) {
+        blocks.push(`[DIRECT MATCH — CASE] ${data.gr_no} — ${data.title}\n${parts.join('\n')}`)
+        cites.push({ type: 'case', id: data.id, title: data.title, refNo: data.gr_no })
+      }
+    }
+  }
+
+  // RA/PD/EO 번호 → 법령 직접 조회
+  const lawMatch = question.match(/\b(RA|PD|EO|CA)\s*(\d+)/i)
+  if (lawMatch) {
+    const colMap: Record<string, string> = { RA: 'republic_act_no', PD: 'presidential_decree_no', EO: 'executive_order_no', CA: 'republic_act_no' }
+    const col = colMap[lawMatch[1].toUpperCase()] ?? 'republic_act_no'
+    const { data } = await service
+      .from('laws')
+      .select('id, title, republic_act_no, raw_text, markdown_content')
+      .ilike(col, `%${lawMatch[2]}%`)
+      .limit(1)
+      .maybeSingle()
+    if (data) {
+      const text = data.markdown_content ?? data.raw_text ?? ''
+      const snippet = text.slice(0, 1500).replace(/\s+/g, ' ')
+      if (snippet.length > 50) {
+        blocks.push(`[DIRECT MATCH — LAW] ${data.title}\n${snippet}`)
+        cites.push({ type: 'law', id: data.id, title: data.title, refNo: data.republic_act_no })
+      }
+    }
+  }
+
+  return { contextBlocks: blocks, citations: cites }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
@@ -55,9 +127,17 @@ export async function POST(req: NextRequest) {
     }
 
     // ── 1. RAG: 관련 법령 + 판례 검색 ─────────────────
-    const emb = await embedQuery(question)
-    const contextBlocks: string[] = []
-    const citations: { type: string; id: string; title: string; refNo: string | null }[] = []
+    // ② 질문 유형 감지 → 동적 threshold / ③ query expansion
+    const { threshold } = detectQueryType(question)
+    const expandedQuery = expandQuery(question)
+
+    // ⑦ 번호 기반 직접 조회 (GR/RA/PD/EO → 정확 매칭 우선)
+    const direct = await directLookup(question, service)
+    const contextBlocks: string[] = [...direct.contextBlocks]
+    const citations: { type: string; id: string; title: string; refNo: string | null }[] = [...direct.citations]
+    const directIds = new Set(direct.citations.map(c => c.id))
+
+    const emb = await embedQuery(expandedQuery)
 
     if (emb) {
       const embStr = `[${emb.join(',')}]`
@@ -65,19 +145,19 @@ export async function POST(req: NextRequest) {
       const [lawsRes, casesRes] = await Promise.allSettled([
         service.rpc('match_laws', {
           query_embedding: embStr,
-          match_count:     3,
-          match_threshold: 0.3,
+          match_count:     5,           // ① 3 → 5
+          match_threshold: threshold,   // ② 동적 threshold
         }),
         service.rpc('match_jurisprudence', {
           query_embedding: embStr,
-          match_count:     3,
-          match_threshold: 0.3,
+          match_count:     5,           // ① 3 → 5
+          match_threshold: threshold,   // ② 동적 threshold
         }),
       ])
 
       const lawRows = lawsRes.status === 'fulfilled' ? (lawsRes.value.data ?? []) as { id: string; title: string; republic_act_no?: string; similarity: number }[] : []
       if (lawRows.length > 0) {
-        // 피드백 기반 재랭킹: 긍정 피드백이 많은 법령을 우선
+        // 피드백 기반 재랭킹 + ⑥ 경량 재랭킹 (similarity × 콘텐츠 품질)
         const lawIds = lawRows.map(l => l.id)
         const { data: fbScores } = await service
           .from('law_feedback_scores')
@@ -86,40 +166,70 @@ export async function POST(req: NextRequest) {
         const fbMap: Record<string, number> = {}
         for (const fb of fbScores ?? []) fbMap[fb.law_id] = Number(fb.score)
 
-        const rerankedLaws = [...lawRows].sort((a, b) => {
-          const scoreA = a.similarity + (fbMap[a.id] ?? 0) * 0.05
-          const scoreB = b.similarity + (fbMap[b.id] ?? 0) * 0.05
-          return scoreB - scoreA
-        })
-
         const { data: lawDetails } = await service
           .from('laws')
-          .select('id, title, republic_act_no, raw_text')
-          .in('id', rerankedLaws.map(l => l.id))
-        // reranked 순서 유지
-        const lawDetailMap = Object.fromEntries((lawDetails ?? []).map((l: { id: string; title: string; republic_act_no: string | null; raw_text: string | null }) => [l.id, l]))
+          .select('id, title, republic_act_no, raw_text, markdown_content')
+          .in('id', lawIds)
+        const lawDetailMap = Object.fromEntries((lawDetails ?? []).map((l: { id: string; title: string; republic_act_no: string | null; raw_text: string | null; markdown_content: string | null }) => [l.id, l]))
+
+        // ⑥ 재랭킹: similarity + 피드백 가중치 + 콘텐츠 길이 보너스
+        const rerankedLaws = [...lawRows]
+          .filter(l => !directIds.has(l.id))
+          .sort((a, b) => {
+            const lawA = lawDetailMap[a.id]
+            const lawB = lawDetailMap[b.id]
+            const textLenA = ((lawA?.markdown_content ?? lawA?.raw_text) ?? '').length
+            const textLenB = ((lawB?.markdown_content ?? lawB?.raw_text) ?? '').length
+            const qualA = Math.min(textLenA / 5000, 0.1) // 최대 0.1 보너스
+            const qualB = Math.min(textLenB / 5000, 0.1)
+            const scoreA = a.similarity + (fbMap[a.id] ?? 0) * 0.05 + qualA
+            const scoreB = b.similarity + (fbMap[b.id] ?? 0) * 0.05 + qualB
+            return scoreB - scoreA
+          })
+
         for (const row of rerankedLaws) {
           const law = lawDetailMap[row.id]
           if (!law) continue
-          const snippet = (law.raw_text ?? '').slice(0, 2000).replace(/\s+/g, ' ')
+          const text = law.markdown_content ?? law.raw_text ?? ''
+          const snippet = text.slice(0, 2000).replace(/\s+/g, ' ')
           if (snippet.length > 50) {
             contextBlocks.push(`[LAW] ${law.title}\n${snippet}`)
-            citations.push({ type: 'law', id: law.id, title: law.title, refNo: law.republic_act_no })
+            citations.push({ type: 'law', id: law.id, title: law.title, refNo: law.republic_act_no ?? null })
           }
         }
       }
 
+      // ④ 판례: raw_text 없음 → facts/ruling/ratio/markdown_content 사용
       const caseRows = casesRes.status === 'fulfilled' ? (casesRes.value.data ?? []) as { id: string; title: string; gr_no: string; similarity: number }[] : []
       if (caseRows.length > 0) {
         const { data: caseDetails } = await service
           .from('jurisprudence')
-          .select('id, gr_no, title, raw_text')
+          .select('id, gr_no, title, facts, ruling, ratio, markdown_content')
           .in('id', caseRows.map(c => c.id))
-        const caseDetailMap = Object.fromEntries((caseDetails ?? []).map((c: { id: string; gr_no: string; title: string; raw_text: string | null }) => [c.id, c]))
-        for (const row of caseRows) {
+        const caseDetailMap = Object.fromEntries(
+          (caseDetails ?? []).map((c: { id: string; gr_no: string; title: string; facts: string | null; ruling: string | null; ratio: string | null; markdown_content: string | null }) => [c.id, c])
+        )
+        // ⑥ 판례 재랭킹: 구조화된 필드 보유 여부로 품질 가중치
+        const rerankedCases = [...caseRows]
+          .filter(c => !directIds.has(c.id))
+          .sort((a, b) => {
+            const ca = caseDetailMap[a.id]
+            const cb = caseDetailMap[b.id]
+            const qualA = ((ca?.ruling ? 0.05 : 0) + (ca?.facts ? 0.03 : 0) + (ca?.ratio ? 0.02 : 0))
+            const qualB = ((cb?.ruling ? 0.05 : 0) + (cb?.facts ? 0.03 : 0) + (cb?.ratio ? 0.02 : 0))
+            return (b.similarity + qualB) - (a.similarity + qualA)
+          })
+
+        for (const row of rerankedCases) {
           const c = caseDetailMap[row.id]
           if (!c) continue
-          const snippet = (c.raw_text ?? '').slice(0, 2000).replace(/\s+/g, ' ')
+          // 구조화 필드 우선, 없으면 markdown_content 폴백
+          const parts: string[] = []
+          if (c.ruling) parts.push(`RULING: ${c.ruling.slice(0, 900)}`)
+          if (c.facts)  parts.push(`FACTS: ${c.facts.slice(0, 600)}`)
+          if (c.ratio)  parts.push(`RATIO: ${c.ratio.slice(0, 400)}`)
+          if (!parts.length && c.markdown_content) parts.push(c.markdown_content.slice(0, 1500))
+          const snippet = parts.join('\n').replace(/\s+/g, ' ')
           const caseContext = snippet.length > 50
             ? `[CASE] ${c.gr_no} — ${c.title}\n${snippet}`
             : `[CASE] ${c.gr_no} — ${c.title}`
