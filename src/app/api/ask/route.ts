@@ -142,22 +142,54 @@ export async function POST(req: NextRequest) {
     if (emb) {
       const embStr = `[${emb.join(',')}]`
 
-      const [lawsRes, casesRes] = await Promise.allSettled([
+      const [lawsRes, casesRes, chunksRes] = await Promise.allSettled([
         service.rpc('match_laws', {
           query_embedding: embStr,
-          match_count:     5,           // ① 3 → 5
-          match_threshold: threshold,   // ② 동적 threshold
+          match_count:     5,
+          match_threshold: threshold,
         }),
         service.rpc('match_jurisprudence', {
           query_embedding: embStr,
-          match_count:     5,           // ① 3 → 5
-          match_threshold: threshold,   // ② 동적 threshold
+          match_count:     5,
+          match_threshold: threshold,
+        }),
+        service.rpc('match_law_chunks', {     // ⑤ 조항 단위 정밀 검색
+          query_embedding: embStr,
+          match_count:     5,
+          match_threshold: threshold,
         }),
       ])
 
+      // ⑤ law_chunks 먼저 처리 → chunkCoveredLawIds 확보 후 법령 중복 제외에 활용
+      type ChunkRow = { id: string; law_id: string; law_title: string; ref_no: string | null; chunk_type: string; article_no: string | null; section_no: string | null; chunk_title: string | null; content: string; similarity: number }
+      const chunkRows = chunksRes.status === 'fulfilled' ? (chunksRes.value.data ?? []) as ChunkRow[] : []
+      const chunkCoveredLawIds = new Set<string>()
+      if (chunkRows.length > 0) {
+        const byLaw = new Map<string, ChunkRow[]>()
+        for (const ch of chunkRows) {
+          if (directIds.has(ch.law_id)) continue
+          if (!byLaw.has(ch.law_id)) byLaw.set(ch.law_id, [])
+          byLaw.get(ch.law_id)!.push(ch)
+        }
+        for (const [lawId, chunks] of byLaw) {
+          chunkCoveredLawIds.add(lawId)
+          const header = `[LAW SECTIONS] ${chunks[0].ref_no ?? ''} — ${chunks[0].law_title}`
+          const body = chunks.map(ch => {
+            const loc = [
+              ch.article_no ? `Art. ${ch.article_no}` : null,
+              ch.section_no ? `Sec. ${ch.section_no}` : null,
+              ch.chunk_title ?? null,
+            ].filter(Boolean).join(', ')
+            return `${loc ? `[${loc}] ` : ''}${ch.content.slice(0, 600)}`
+          }).join('\n')
+          contextBlocks.push(`${header}\n${body}`)
+          citations.push({ type: 'law', id: lawId, title: chunks[0].law_title, refNo: chunks[0].ref_no })
+        }
+      }
+
+      // 법령 전체 문서 — chunk로 이미 커버된 법령은 제외
       const lawRows = lawsRes.status === 'fulfilled' ? (lawsRes.value.data ?? []) as { id: string; title: string; republic_act_no?: string; similarity: number }[] : []
       if (lawRows.length > 0) {
-        // 피드백 기반 재랭킹 + ⑥ 경량 재랭킹 (similarity × 콘텐츠 품질)
         const lawIds = lawRows.map(l => l.id)
         const { data: fbScores } = await service
           .from('law_feedback_scores')
@@ -172,19 +204,15 @@ export async function POST(req: NextRequest) {
           .in('id', lawIds)
         const lawDetailMap = Object.fromEntries((lawDetails ?? []).map((l: { id: string; title: string; republic_act_no: string | null; raw_text: string | null; markdown_content: string | null }) => [l.id, l]))
 
-        // ⑥ 재랭킹: similarity + 피드백 가중치 + 콘텐츠 길이 보너스
+        // ⑥ 재랭킹: similarity + 피드백 + 콘텐츠 길이 보너스 / chunk·직접 조회 중복 제외
         const rerankedLaws = [...lawRows]
-          .filter(l => !directIds.has(l.id))
+          .filter(l => !directIds.has(l.id) && !chunkCoveredLawIds.has(l.id))
           .sort((a, b) => {
             const lawA = lawDetailMap[a.id]
             const lawB = lawDetailMap[b.id]
-            const textLenA = ((lawA?.markdown_content ?? lawA?.raw_text) ?? '').length
-            const textLenB = ((lawB?.markdown_content ?? lawB?.raw_text) ?? '').length
-            const qualA = Math.min(textLenA / 5000, 0.1) // 최대 0.1 보너스
-            const qualB = Math.min(textLenB / 5000, 0.1)
-            const scoreA = a.similarity + (fbMap[a.id] ?? 0) * 0.05 + qualA
-            const scoreB = b.similarity + (fbMap[b.id] ?? 0) * 0.05 + qualB
-            return scoreB - scoreA
+            const qualA = Math.min(((lawA?.markdown_content ?? lawA?.raw_text) ?? '').length / 5000, 0.1)
+            const qualB = Math.min(((lawB?.markdown_content ?? lawB?.raw_text) ?? '').length / 5000, 0.1)
+            return (b.similarity + (fbMap[b.id] ?? 0) * 0.05 + qualB) - (a.similarity + (fbMap[a.id] ?? 0) * 0.05 + qualA)
           })
 
         for (const row of rerankedLaws) {
