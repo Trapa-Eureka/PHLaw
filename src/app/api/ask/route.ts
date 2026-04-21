@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
         for (const row of rerankedLaws) {
           const law = lawDetailMap[row.id]
           if (!law) continue
-          const snippet = (law.raw_text ?? '').slice(0, 800).replace(/\s+/g, ' ')
+          const snippet = (law.raw_text ?? '').slice(0, 2000).replace(/\s+/g, ' ')
           if (snippet.length > 50) {
             contextBlocks.push(`[LAW] ${law.title}\n${snippet}`)
             citations.push({ type: 'law', id: law.id, title: law.title, refNo: law.republic_act_no })
@@ -110,9 +110,22 @@ export async function POST(req: NextRequest) {
       }
 
       const caseRows = casesRes.status === 'fulfilled' ? (casesRes.value.data ?? []) as { id: string; title: string; gr_no: string; similarity: number }[] : []
-      for (const c of caseRows) {
-        contextBlocks.push(`[CASE] ${c.gr_no} — ${c.title}`)
-        citations.push({ type: 'case', id: c.id, title: c.title, refNo: c.gr_no })
+      if (caseRows.length > 0) {
+        const { data: caseDetails } = await service
+          .from('jurisprudence')
+          .select('id, gr_no, title, raw_text')
+          .in('id', caseRows.map(c => c.id))
+        const caseDetailMap = Object.fromEntries((caseDetails ?? []).map((c: { id: string; gr_no: string; title: string; raw_text: string | null }) => [c.id, c]))
+        for (const row of caseRows) {
+          const c = caseDetailMap[row.id]
+          if (!c) continue
+          const snippet = (c.raw_text ?? '').slice(0, 2000).replace(/\s+/g, ' ')
+          const caseContext = snippet.length > 50
+            ? `[CASE] ${c.gr_no} — ${c.title}\n${snippet}`
+            : `[CASE] ${c.gr_no} — ${c.title}`
+          contextBlocks.push(caseContext)
+          citations.push({ type: 'case', id: c.id, title: c.title, refNo: c.gr_no })
+        }
       }
     }
 
@@ -122,10 +135,14 @@ export async function POST(req: NextRequest) {
       : ''
 
     const systemPrompt = `You are a Philippine legal information assistant for PH-Law.
-Provide accurate, concise answers based on Philippine law.
-Always note that this is for informational purposes only and not legal advice.
-If asked about specific legal situations, recommend consulting a licensed Philippine attorney.
-Keep answers under 300 words. Cite specific laws or cases when relevant.`
+
+Answer accurately and thoroughly based on the Philippine legal references provided.
+- If the provided context contains the specific law or case being asked about, base your answer primarily on that context and cite it explicitly.
+- If the specific case or law is NOT in the provided context, clearly state: "This specific case/law is not currently in the PH-Law database." Then answer based on your general knowledge of Philippine law, labeling it as such.
+- Never fabricate case names, GR numbers, or statutory provisions.
+- Cite the GR number and year for cases, and the RA/PD/EO number for laws.
+- Always note that this is for informational purposes only and not legal advice.
+- If asked about specific legal situations, recommend consulting a licensed Philippine attorney.`
 
     // 이미지가 있으면 content 배열로 구성 (vision), 없으면 텍스트만
     type SdkMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'
@@ -143,8 +160,8 @@ Keep answers under 300 words. Cite specific laws or cases when relevant.`
     ]
 
     const message = await anthropic.messages.create({
-      model:      'claude-haiku-4-5-20251001',
-      max_tokens: 500,
+      model:      'claude-sonnet-4-6',
+      max_tokens: 1200,
       system:     systemPrompt,
       messages: [{ role: 'user', content: userContent }],
     })
