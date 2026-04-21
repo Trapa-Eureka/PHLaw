@@ -13,6 +13,8 @@ PH-Law 전체 크롤러 실행 스크립트
   python run_all.py --juris-lawphil # 판례만 (LawPhil — 레거시)
   python run_all.py --admin-only # 행정규칙만 (BIR, DOLE, SEC, Official Gazette AO)
   python run_all.py --lgu-only   # 자치법규만 (Valenzuela, Davao, Marikina)
+  python run_all.py --ca-only    # 항소법원(CA) 결정만 (LawPhil)
+  python run_all.py --ca-only --year-from=2018 --year-to=2024  # CA 연도 범위 지정
   python run_all.py --targeted   # By Topic 핵심 법령 + 1987 헌법 직접 크롤
   python run_all.py --chanrobles # Civil Code / RPC / CA 613 (Chan Robles)
 
@@ -50,6 +52,7 @@ from spiders.sc_elibrary_spider    import crawl_sc_elibrary           # SC E-Lib
 from spiders.admin_issuances_spider import crawl_admin_issuances
 from spiders.lgu_ordinances_spider  import crawl_lgu_ordinances
 from spiders.targeted_spider        import crawl_targeted_laws
+from spiders.ca_decisions_spider    import crawl_ca_decisions          # CA 항소법원
 
 # Chan Robles 스파이더 — 2차에서 활성화 (파일 존재 시 import)
 try:
@@ -94,6 +97,7 @@ async def main():
     run_juris_lawphil = "--juris-lawphil" in args   # LawPhil (레거시)
     run_admin        = "--admin-only"     in args
     run_lgu          = "--lgu-only"       in args
+    run_ca           = "--ca-only"        in args
     run_targeted     = "--targeted"       in args
     run_chanrobles   = "--chanrobles"     in args
 
@@ -110,7 +114,7 @@ async def main():
     # 특정 카테고리 플래그가 없으면 전체 실행
     run_all_cats = not any([
         run_ra, run_eo, run_juris, run_juris_lawphil,
-        run_admin, run_lgu, run_targeted, run_chanrobles,
+        run_admin, run_lgu, run_ca, run_targeted, run_chanrobles,
     ])
 
     if test_mode:
@@ -183,6 +187,18 @@ async def main():
     if run_lgu or run_all_cats:
         logger.info("--- 자치법규 수집 시작 (Valenzuela / Davao / Marikina) ---")
         await crawl_lgu_ordinances(limit_per_source=limit_lgu)
+
+    if run_ca:
+        if year_from and year_to:
+            logger.info(f"--- CA 항소법원 결정 수집 ({year_from}~{year_to}) ---")
+            await crawl_ca_decisions(year_from=year_from, year_to=year_to,
+                                     limit=limit_juris)
+        elif test_mode:
+            logger.info("--- CA 항소법원 결정 수집 (TEST 20건) ---")
+            await crawl_ca_decisions(limit=20)
+        else:
+            logger.info("--- CA 항소법원 결정 수집 (전체) ---")
+            await crawl_ca_decisions()
 
     if run_targeted:
         logger.info("--- By Topic 핵심 법령 수집 시작 (LawPhil targeted) ---")

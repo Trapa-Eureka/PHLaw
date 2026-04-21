@@ -65,6 +65,7 @@ export interface Jurisprudence {
   date_promulgated: string | null
   ponente: string | null
   court_division: string | null
+  court_type: 'SC' | 'CA' | null        // 'SC' = Supreme Court, 'CA' = Court of Appeals
   per_curiam: boolean
   facts: string | null
   issues: string | null
@@ -72,6 +73,8 @@ export interface Jurisprudence {
   ratio: string | null
   cited_laws: string[] | null
   related_law_ids: string[] | null
+  counsel_petitioner: string[] | null   // 청구인측 변호사/법무법인
+  counsel_respondent: string[] | null   // 피청구인측 변호사/법무법인
   source_url: string
   markdown_content: string | null
   raw_text: string | null
