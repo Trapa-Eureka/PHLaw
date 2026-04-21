@@ -56,9 +56,15 @@ def fetch_page(offset: int, limit: int = PAGE_SIZE) -> list:
         f"&order=date_promulgated.desc.nullslast"
         f"&limit={limit}&offset={offset}"
     )
-    r = requests.get(url, headers=HEADERS, timeout=60)
-    r.raise_for_status()
-    return r.json()
+    for attempt in range(1, 4):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=60)
+            r.raise_for_status()
+            return r.json()
+        except requests.exceptions.Timeout:
+            logger.warning(f"fetch_page timeout (시도 {attempt}/3) — 재시도")
+            time.sleep(attempt * 5)
+    return []
 
 
 def total_pending() -> int:
@@ -67,22 +73,33 @@ def total_pending() -> int:
         f"{SUPABASE_URL}/rest/v1/jurisprudence"
         f"?select=id&court_type=eq.SC&counsel_petitioner=is.null"
     )
-    r = requests.get(url, headers={**HEADERS, "Prefer": "count=exact", "Range-Unit": "items", "Range": "0-0"}, timeout=15)
+    r = requests.get(url, headers={**HEADERS, "Prefer": "count=exact", "Range-Unit": "items", "Range": "0-0"}, timeout=30)
     cr = r.headers.get("Content-Range", "")
     if "/" in cr:
         return int(cr.split("/")[1])
     return 0
 
 
-def patch_counsel(record_id: str, petitioner: list, respondent: list) -> bool:
-    """단일 레코드 counsel 필드 업데이트"""
+def patch_counsel(record_id: str, petitioner: list, respondent: list, retries: int = 3) -> bool:
+    """단일 레코드 counsel 필드 업데이트 (타임아웃 재시도 포함)"""
     url = f"{SUPABASE_URL}/rest/v1/jurisprudence?id=eq.{record_id}"
     payload = {
         "counsel_petitioner": petitioner if petitioner else None,
         "counsel_respondent": respondent if respondent else None,
     }
-    r = requests.patch(url, json=payload, headers=HEADERS, timeout=15)
-    return r.status_code in (200, 204)
+    for attempt in range(1, retries + 1):
+        try:
+            r = requests.patch(url, json=payload, headers=HEADERS, timeout=30)
+            return r.status_code in (200, 204)
+        except requests.exceptions.Timeout:
+            wait = attempt * 5
+            logger.warning(f"  TIMEOUT (시도 {attempt}/{retries}) — {wait}s 후 재시도")
+            time.sleep(wait)
+        except requests.exceptions.RequestException as e:
+            logger.warning(f"  REQUEST ERROR (시도 {attempt}/{retries}): {e}")
+            time.sleep(attempt * 3)
+    logger.error(f"  PATCH 최종 실패: {record_id}")
+    return False
 
 
 def main():

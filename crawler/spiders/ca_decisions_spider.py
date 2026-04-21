@@ -70,15 +70,27 @@ def parse_index_page(html: str) -> Dict[int, List[str]]:
             result[current_year].append(full)
 
     # 연도 헤더 없이 일괄 링크만 있는 경우 폴백
+    # 실제 판결문 URL만 수집: 숫자가 포함된 경로 or ca-gr 패턴
     if not result:
         all_links = []
         for a in soup.find_all("a", href=True):
             href = a["href"]
             if not href or href.startswith("#"):
                 continue
-            if "appeals" in href.lower() or "ca" in href.lower():
-                full = href if href.startswith("http") else BASE_URL + href
-                all_links.append(full)
+            # 비결정문 링크 제외: rules, about, contact, judiciary.gov.ph 등
+            skip_keywords = ["rules", "about", "contact", "judiciary.gov.ph", "lawphil.net"]
+            if any(kw in href.lower() for kw in skip_keywords):
+                continue
+            # 실제 결정문 패턴: URL에 숫자 5자리 이상 포함 or ca-gr 패턴
+            if not (re.search(r'\d{5,}', href) or re.search(r'ca[_\-]g', href, re.I)):
+                continue
+            if href.startswith("http"):
+                full = href
+            elif href.startswith("/"):
+                full = BASE_URL + href
+            else:
+                full = BASE_URL + "/" + href.lstrip("/")
+            all_links.append(full)
         if all_links:
             result[0] = all_links   # year=0 — 미분류
 
@@ -237,8 +249,7 @@ async def crawl_ca_decisions(
         logger.error(f"CA 인덱스 페이지 fetch 실패: {e}")
         await log_crawl("ca_decisions", INDEX_URL, "failed",
                         error_message=str(e), started_at=started_at,
-                        finished_at=datetime.utcnow().isoformat(),
-                        source_url=INDEX_URL)
+                        finished_at=datetime.utcnow().isoformat())
         return
 
     year_map = parse_index_page(index_html)
@@ -300,7 +311,6 @@ async def crawl_ca_decisions(
         records_added=added, records_updated=updated,
         error_message=f"{failed} failed" if failed > 0 else None,
         started_at=started_at, finished_at=finished_at,
-        source_url=INDEX_URL,
     )
     logger.info(
         f"CA Decisions 완료 | 신규: {added} | 업데이트: {updated} | "
