@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
     if (emb) {
       const embStr = `[${emb.join(',')}]`
 
-      const [lawsRes, casesRes, chunksRes] = await Promise.allSettled([
+      const [lawsRes, casesRes, chunksRes, refRes] = await Promise.allSettled([
         service.rpc('match_laws', {
           query_embedding: embStr,
           match_count:     5,
@@ -157,6 +157,11 @@ export async function POST(req: NextRequest) {
           query_embedding: embStr,
           match_count:     5,
           match_threshold: threshold,
+        }),
+        service.rpc('match_reference_materials', {  // 참고자료 (교재·리뷰어·SC개별의견)
+          query_embedding: embStr,
+          match_count:     4,
+          match_threshold: 0.35,
         }),
       ])
 
@@ -265,6 +270,41 @@ export async function POST(req: NextRequest) {
           citations.push({ type: 'case', id: c.id, title: c.title, refNo: c.gr_no })
         }
       }
+
+      // ── 참고자료 (교재·리뷰어·SC개별의견) ──────────────────
+      type RefRow = { id: string; title: string; author: string | null; law_subject: string | null; category: string; source_type: string; content: string | null; content_snippet: string | null; source_file: string | null; similarity: number }
+      const refRows = refRes.status === 'fulfilled' ? (refRes.value.data ?? []) as RefRow[] : []
+      const refCitations: { title: string; author: string | null; category: string }[] = []
+
+      if (refRows.length > 0) {
+        const publicRows = refRows.filter(r => r.source_type === 'public_domain')
+        const referenceRows = refRows.filter(r => r.source_type === 'reference')
+
+        // 공개 자료 (SC개별의견, 소송규칙): 전문 컨텍스트로 전달
+        for (const r of publicRows) {
+          const body = (r.content ?? r.content_snippet ?? '').slice(0, 800).replace(/\s+/g, ' ')
+          if (body.length > 50) {
+            const label = r.author ? `${r.title} (${r.author})` : r.title
+            contextBlocks.push(`[REFERENCE: ${r.category.toUpperCase()}] ${label}\n${body}`)
+          }
+          if (!refCitations.find(rc => rc.title === r.title))
+            refCitations.push({ title: r.title, author: r.author, category: r.category })
+        }
+
+        // 저작권 자료 (교재·리뷰어): 메타데이터만 → Claude가 자체 지식으로 답변 + 출처 표시
+        if (referenceRows.length > 0) {
+          const refMeta = referenceRows.map(r => {
+            const author = r.author ? ` by ${r.author}` : ''
+            const snippet = r.content_snippet ? ` — "${r.content_snippet.slice(0, 150)}"` : ''
+            return `• ${r.title}${author}${snippet}`
+          }).join('\n')
+          contextBlocks.push(`[REFERENCE MATERIALS — cite these in your answer, paraphrase only, do not quote verbatim]\n${refMeta}`)
+          for (const r of referenceRows) {
+            if (!refCitations.find(rc => rc.title === r.title))
+              refCitations.push({ title: r.title, author: r.author, category: r.category })
+          }
+        }
+      }
     }
 
     // ── 2. Claude 답변 생성 (이미지 있으면 vision 포함) ──
@@ -277,6 +317,9 @@ export async function POST(req: NextRequest) {
 Answer accurately and thoroughly based on the Philippine legal references provided.
 - If the provided context contains the specific law or case being asked about, base your answer primarily on that context and cite it explicitly.
 - If the specific case or law is NOT in the provided context, clearly state: "This specific case/law is not currently in the PH-Law database." Then answer based on your general knowledge of Philippine law, labeling it as such.
+- For [REFERENCE: SC_OPINION] blocks: treat as primary source, cite the GR number and justice name.
+- For [REFERENCE: RULES_OF_COURT] or [REFERENCE: CODAL] blocks: treat as primary source, cite directly.
+- For [REFERENCE MATERIALS] blocks (textbooks/bar reviewers): USE as background knowledge to improve your answer quality. PARAPHRASE the concepts — do NOT quote verbatim. Cite the author and title naturally (e.g., "As Reyes notes in Criminal Law...").
 - Never fabricate case names, GR numbers, or statutory provisions.
 - Cite the GR number and year for cases, and the RA/PD/EO number for laws.
 - Always note that this is for informational purposes only and not legal advice.

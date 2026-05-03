@@ -167,6 +167,30 @@ export interface Lawyer {
   updated_at: string
 }
 
+export type ReferenceMaterialCategory =
+  | 'sc_opinion'
+  | 'rules_of_court'
+  | 'codal'
+  | 'textbook'
+  | 'bar_reviewer'
+  | 'case_digest'
+  | 'admin_issuance'
+
+export interface ReferenceMaterial {
+  id: string
+  title: string
+  author: string | null
+  law_subject: string | null
+  category: ReferenceMaterialCategory
+  source_type: 'public_domain' | 'reference'
+  chunk_index: number
+  content: string | null           // public_domain만 전문 저장
+  content_snippet: string | null   // 최대 300자 발췌 (모든 유형)
+  embedding: number[] | null
+  source_file: string | null
+  created_at: string
+}
+
 // 검색 결과 타입
 export interface SearchResult {
   type: 'law' | 'jurisprudence' | 'admin_issuance' | 'lgu_ordinance'
