@@ -11,7 +11,7 @@ const LIMIT_ANON     = 1   // 비회원: 1회/일
 const LIMIT_LOGGEDIN = 3   // 회원:   3회/일
 
 const MAX_CHARS  = 15_000   // ~4k tokens — keep cost low
-const MAX_BYTES  = 5 * 1024 * 1024   // 5 MB
+const MAX_BYTES  = 10 * 1024 * 1024   // 10 MB (이미지 지원으로 확대)
 
 export interface RiskItem {
   severity:       'high' | 'medium' | 'low'
@@ -24,22 +24,135 @@ export interface ReviewResult {
   summary:    string
   riskItems:  RiskItem[]
   overallRisk: 'high' | 'medium' | 'low'
-  charCount:  number
+  charCount:  number       // -1 = image analysis (OCR)
   remaining?:  number
   limit?:      number
   isLoggedIn?: boolean
 }
 
-// ─── Text extraction ──────────────────────────────────────────────────────────
+// ─── Supported file types ─────────────────────────────────────────────────────
+
+const ACCEPTED_EXTS = new Set([
+  // Documents
+  'pdf', 'docx', 'doc', 'rtf', 'odt', 'txt', 'md', 'html', 'htm',
+  // Data / markup
+  'xml', 'csv', 'svg',
+  // Images (Claude Vision OCR)
+  'jpg', 'jpeg', 'png', 'gif', 'webp', 'tif', 'tiff', 'bmp', 'heic', 'heif',
+  // Spreadsheets
+  'xlsx', 'xls',
+  // Presentations
+  'pptx', 'ppt',
+  // Others
+  'epub', 'hwp', 'hwpx', 'pages',
+])
+
+const ACCEPTED_MIMES = new Set([
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/msword',
+  'application/rtf', 'text/rtf', 'text/richtext',
+  'application/vnd.oasis.opendocument.text',
+  'text/plain', 'text/markdown', 'text/html', 'text/xml', 'text/csv',
+  'application/xml',
+  'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+  'image/tiff', 'image/bmp', 'image/heic', 'image/heif', 'image/svg+xml',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-powerpoint',
+  'application/epub+zip',
+  'application/x-hwp', 'application/haansofthwp',
+  'application/vnd.apple.pages',
+  'application/octet-stream', // 일부 브라우저에서 알 수 없는 확장자에 사용
+])
+
+// Claude Vision 지원 미디어 타입
+const CLAUDE_VISION_MEDIA: Record<string, 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+}
+
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'tif', 'tiff', 'bmp', 'heic', 'heif'])
+
+// ─── RTF → plain text ────────────────────────────────────────────────────────
+
+function stripRtf(rtf: string): string {
+  let depth = 0
+  let result = ''
+  let i = 0
+
+  while (i < rtf.length) {
+    const ch = rtf[i]
+
+    if (ch === '{') { depth++; i++; continue }
+    if (ch === '}') { depth--; i++; continue }
+
+    // Skip groups deeper than 1 that are metadata (fonttbl, colortbl, stylesheet, etc.)
+    if (ch === '\\') {
+      // Control word
+      let word = '\\'
+      i++
+      while (i < rtf.length && /[a-zA-Z]/.test(rtf[i])) { word += rtf[i]; i++ }
+      // Numeric parameter
+      let param = ''
+      while (i < rtf.length && /[-0-9]/.test(rtf[i])) { param += rtf[i]; i++ }
+      // Space delimiter
+      if (i < rtf.length && rtf[i] === ' ') i++
+
+      // Convert known control words to text
+      if (word === '\\par' || word === '\\line') result += '\n'
+      else if (word === '\\tab') result += '\t'
+      else if (word === "\\'" && i + 1 < rtf.length) {
+        const hex = rtf.substring(i, i + 2)
+        result += String.fromCharCode(parseInt(hex, 16))
+        i += 2
+      }
+      continue
+    }
+
+    // Plain text character
+    if (depth <= 1) result += ch
+    i++
+  }
+
+  return result.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+// ─── HTML tag stripping ──────────────────────────────────────────────────────
+
+function stripHtmlTags(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?(p|div|h[1-6]|li|tr|blockquote|section|article)[^>]*>/gi, '\n')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .replace(/\n\s*\n/g, '\n')
+    .trim()
+}
+
+// ─── Text extraction (documents) ─────────────────────────────────────────────
 
 async function extractText(buffer: Buffer, mimeType: string, filename: string): Promise<string> {
   const ext = filename.split('.').pop()?.toLowerCase() ?? ''
 
+  // ── PDF ──
   if (mimeType === 'application/pdf' || ext === 'pdf') {
     const { text } = await extractPdfText(new Uint8Array(buffer), { mergePages: true })
     return text ?? ''
   }
 
+  // ── DOCX ──
   if (
     mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
     ext === 'docx'
@@ -48,11 +161,324 @@ async function extractText(buffer: Buffer, mimeType: string, filename: string): 
     return result.value
   }
 
-  // Plain text / TXT
+  // ── DOC (legacy Word) ──
+  if (mimeType === 'application/msword' || ext === 'doc') {
+    const WordExtractor = (await import('word-extractor')).default
+    const extractor = new WordExtractor()
+    const doc = await extractor.extract(buffer)
+    return doc.getBody()
+  }
+
+  // ── RTF ──
+  if (mimeType === 'application/rtf' || mimeType === 'text/rtf' || mimeType === 'text/richtext' || ext === 'rtf') {
+    return stripRtf(buffer.toString('utf-8'))
+  }
+
+  // ── ODT (OpenDocument — ZIP-based) ──
+  if (mimeType === 'application/vnd.oasis.opendocument.text' || ext === 'odt') {
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(buffer)
+    const contentXml = await zip.file('content.xml')?.async('string')
+    if (!contentXml) return ''
+    return stripHtmlTags(contentXml)
+  }
+
+  // ── HTML / HTM ──
+  if (mimeType === 'text/html' || ext === 'html' || ext === 'htm') {
+    return stripHtmlTags(buffer.toString('utf-8'))
+  }
+
+  // ── Markdown ──
+  if (mimeType === 'text/markdown' || ext === 'md') {
+    return buffer.toString('utf-8')
+  }
+
+  // ── XML ──
+  if (mimeType === 'application/xml' || mimeType === 'text/xml' || ext === 'xml') {
+    return stripHtmlTags(buffer.toString('utf-8'))
+  }
+
+  // ── CSV ──
+  if (mimeType === 'text/csv' || ext === 'csv') {
+    return buffer.toString('utf-8')
+  }
+
+  // ── SVG (XML-based vector) ──
+  if (mimeType === 'image/svg+xml' || ext === 'svg') {
+    return stripHtmlTags(buffer.toString('utf-8'))
+  }
+
+  // ── XLSX ──
+  if (
+    mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    ext === 'xlsx'
+  ) {
+    const XLSX = await import('xlsx')
+    const wb = XLSX.read(buffer, { type: 'buffer' })
+    return wb.SheetNames
+      .map(name => XLSX.utils.sheet_to_csv(wb.Sheets[name]))
+      .join('\n\n')
+  }
+
+  // ── XLS (legacy Excel) ──
+  if (mimeType === 'application/vnd.ms-excel' || ext === 'xls') {
+    const XLSX = await import('xlsx')
+    const wb = XLSX.read(buffer, { type: 'buffer' })
+    return wb.SheetNames
+      .map(name => XLSX.utils.sheet_to_csv(wb.Sheets[name]))
+      .join('\n\n')
+  }
+
+  // ── PPTX (ZIP-based) ──
+  if (
+    mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' ||
+    ext === 'pptx'
+  ) {
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(buffer)
+    const texts: string[] = []
+    const slideFiles = Object.keys(zip.files)
+      .filter(p => /^ppt\/slides\/slide\d+\.xml$/.test(p))
+      .sort((a, b) => {
+        const na = parseInt(a.match(/slide(\d+)/)?.[1] ?? '0')
+        const nb = parseInt(b.match(/slide(\d+)/)?.[1] ?? '0')
+        return na - nb
+      })
+    for (const path of slideFiles) {
+      const xml = await zip.files[path].async('string')
+      const text = stripHtmlTags(xml)
+      if (text) texts.push(text)
+    }
+    return texts.join('\n\n')
+  }
+
+  // ── PPT (legacy binary — best-effort text extraction) ──
+  if (mimeType === 'application/vnd.ms-powerpoint' || ext === 'ppt') {
+    // Extract readable Unicode (UTF-16LE) text runs from binary
+    const texts: string[] = []
+    // Try UTF-16LE extraction (PowerPoint stores text as UTF-16LE)
+    for (let i = 0; i < buffer.length - 1; i += 2) {
+      let run = ''
+      let j = i
+      while (j < buffer.length - 1) {
+        const code = buffer.readUInt16LE(j)
+        if (code >= 0x20 && code < 0xFFFE) {
+          run += String.fromCharCode(code)
+          j += 2
+        } else {
+          break
+        }
+      }
+      if (run.length >= 8) {
+        texts.push(run)
+        i = j // skip past this run
+      }
+    }
+    // Also try ASCII extraction
+    const ascii = buffer.toString('latin1')
+    const asciiMatches = ascii.match(/[\x20-\x7E]{15,}/g) ?? []
+    // Combine and deduplicate
+    const combined = [...texts, ...asciiMatches]
+    return combined.join(' ').replace(/\s+/g, ' ').trim()
+  }
+
+  // ── EPUB (ZIP-based eBook) ──
+  if (mimeType === 'application/epub+zip' || ext === 'epub') {
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(buffer)
+    const texts: string[] = []
+    const htmlFiles = Object.keys(zip.files)
+      .filter(p => /\.(xhtml|html|htm)$/i.test(p))
+      .sort()
+    for (const path of htmlFiles) {
+      const html = await zip.files[path].async('string')
+      const text = stripHtmlTags(html)
+      if (text.length > 20) texts.push(text)
+    }
+    return texts.join('\n\n')
+  }
+
+  // ── HWPX (Korean WP — ZIP/XML-based) ──
+  if (ext === 'hwpx') {
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(buffer)
+    const texts: string[] = []
+    const sectionFiles = Object.keys(zip.files)
+      .filter(p => /Contents\/section\d*\.xml$/i.test(p) || p.includes('section') && p.endsWith('.xml'))
+      .sort()
+    for (const path of sectionFiles) {
+      const xml = await zip.files[path].async('string')
+      const text = stripHtmlTags(xml)
+      if (text.length > 5) texts.push(text)
+    }
+    return texts.join('\n\n')
+  }
+
+  // ── HWP (Korean WP — binary OLE2, best-effort) ──
+  if (ext === 'hwp') {
+    // HWP uses compressed OLE2 compound format.
+    // Best-effort: extract Korean/English text strings from the binary.
+    const raw = buffer.toString('utf-8', 0, Math.min(buffer.length, 2 * 1024 * 1024))
+    const matches = raw.match(/[가-힯a-zA-Z0-9\s,.!?();:'"()\-]{8,}/g) ?? []
+    if (matches.length > 0) return matches.join(' ')
+    // Fallback: try UTF-16LE
+    const texts: string[] = []
+    for (let i = 0; i < buffer.length - 1; i += 2) {
+      let run = ''
+      let j = i
+      while (j < buffer.length - 1) {
+        const code = buffer.readUInt16LE(j)
+        if ((code >= 0x20 && code < 0x7F) || (code >= 0xAC00 && code <= 0xD7AF)) {
+          run += String.fromCharCode(code)
+          j += 2
+        } else break
+      }
+      if (run.length >= 5) { texts.push(run); i = j }
+    }
+    return texts.join(' ').replace(/\s+/g, ' ').trim()
+  }
+
+  // ── Apple Pages (ZIP-based, best-effort) ──
+  if (ext === 'pages') {
+    try {
+      const JSZip = (await import('jszip')).default
+      const zip = await JSZip.loadAsync(buffer)
+      const texts: string[] = []
+      // Modern .pages: look for Index/Document.iwa (protobuf) — hard to parse
+      // Try preview.pdf if available
+      const previewPdf = zip.file('QuickLook/Preview.pdf')
+      if (previewPdf) {
+        const pdfBuf = await previewPdf.async('nodebuffer')
+        const { text } = await extractPdfText(new Uint8Array(pdfBuf), { mergePages: true })
+        if (text && text.length > 20) return text
+      }
+      // Fallback: try any XML files
+      for (const [path, file] of Object.entries(zip.files)) {
+        if (file.dir) continue
+        if (path.endsWith('.xml') || path.endsWith('.html')) {
+          try {
+            const content = await file.async('string')
+            const text = stripHtmlTags(content)
+            if (text.length > 20) texts.push(text)
+          } catch { /* skip binary */ }
+        }
+      }
+      return texts.join('\n\n')
+    } catch {
+      return ''
+    }
+  }
+
+  // ── Fallback: plain text ──
   return buffer.toString('utf-8')
 }
 
-// ─── Claude analysis ─────────────────────────────────────────────────────────
+// ─── Image → Claude Vision (OCR + analysis in one call) ─────────────────────
+
+async function convertImageForVision(buffer: Buffer, ext: string): Promise<{ data: string; mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp' }> {
+  // Claude Vision natively supports: JPEG, PNG, GIF, WebP
+  const nativeType = CLAUDE_VISION_MEDIA[ext]
+  if (nativeType) {
+    return { data: buffer.toString('base64'), mediaType: nativeType }
+  }
+
+  // TIFF, BMP, HEIC → convert to PNG via sharp (if available)
+  try {
+    const sharp = (await import('sharp')).default
+    const pngBuffer = await sharp(buffer).png().toBuffer()
+    return { data: pngBuffer.toString('base64'), mediaType: 'image/png' }
+  } catch {
+    throw new Error(
+      `Cannot process .${ext.toUpperCase()} images directly. Please convert to JPEG, PNG, or WebP and upload again.`
+    )
+  }
+}
+
+async function analyzeContractImage(buffer: Buffer, ext: string): Promise<ReviewResult> {
+  const { data, mediaType } = await convertImageForVision(buffer, ext)
+
+  const prompt = `You are a Philippine contract law expert. The image above contains a contract or legal document.
+
+STEP 1: Extract ALL readable text from the image.
+STEP 2: Analyze the extracted text for risky, unfair, or problematic clauses under Philippine law (Civil Code, Labor Code, Consumer Act RA 7394, etc.).
+
+Respond with ONLY a valid JSON object in this exact format (no markdown, no explanation outside JSON):
+{
+  "summary": "2-3 sentence overall assessment of this contract",
+  "overallRisk": "high" | "medium" | "low",
+  "riskItems": [
+    {
+      "severity": "high" | "medium" | "low",
+      "clause": "exact short quote from the contract (max 150 chars)",
+      "issue": "what is problematic about this clause under Philippine law",
+      "recommendation": "what the reviewing party should negotiate or change"
+    }
+  ]
+}
+
+Rules:
+- Identify 3 to 10 risk items. Focus on the most important ones.
+- severity "high" = clause that could cause significant financial/legal harm
+- severity "medium" = clause that is unfair but not immediately dangerous
+- severity "low" = clause worth noting but not critical
+- Be specific to Philippine law where applicable
+- If the image is unreadable or not a contract, set overallRisk to "low", riskItems to [], and explain in summary`
+
+  const msg = await anthropic.messages.create({
+    model:      'claude-sonnet-4-6',
+    max_tokens: 4096,
+    messages:   [{
+      role: 'user',
+      content: [
+        {
+          type: 'image',
+          source: { type: 'base64', media_type: mediaType, data },
+        },
+        { type: 'text', text: prompt },
+      ],
+    }],
+  })
+
+  const raw = (msg.content[0] as { type: string; text: string }).text.trim()
+  const parsed = parseAiJson(raw)
+  return { ...parsed, charCount: -1 }  // -1 = image OCR analysis
+}
+
+// ─── AI JSON response parser (shared) ────────────────────────────────────────
+
+function parseAiJson(raw: string): Omit<ReviewResult, 'charCount'> {
+  // 1) Remove markdown code fences
+  let clean = raw
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim()
+
+  // 2) Extract first { … last }
+  const firstBrace = clean.indexOf('{')
+  const lastBrace  = clean.lastIndexOf('}')
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    clean = clean.slice(firstBrace, lastBrace + 1)
+  }
+
+  // 3) Parse JSON
+  let parsed: Omit<ReviewResult, 'charCount'>
+  try {
+    parsed = JSON.parse(clean) as Omit<ReviewResult, 'charCount'>
+  } catch (parseErr) {
+    console.error('JSON parse failed. Raw response:\n', raw)
+    throw parseErr
+  }
+
+  // 4) Defaults
+  if (!parsed.summary)     parsed.summary     = 'Unable to generate summary.'
+  if (!parsed.overallRisk) parsed.overallRisk = 'low'
+  if (!Array.isArray(parsed.riskItems)) parsed.riskItems = []
+
+  return parsed
+}
+
+// ─── Claude text analysis ────────────────────────────────────────────────────
 
 async function analyzeContract(text: string): Promise<ReviewResult> {
   const truncated = text.slice(0, MAX_CHARS)
@@ -93,35 +519,7 @@ Rules:
   })
 
   const raw = (msg.content[0] as { type: string; text: string }).text.trim()
-
-  // 1) 마크다운 코드 펜스 제거
-  let clean = raw
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/```\s*$/i, '')
-    .trim()
-
-  // 2) JSON 블록 앞뒤에 설명 텍스트가 붙은 경우 — 첫 { 부터 마지막 } 까지 추출
-  const firstBrace = clean.indexOf('{')
-  const lastBrace  = clean.lastIndexOf('}')
-  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-    clean = clean.slice(firstBrace, lastBrace + 1)
-  }
-
-  // 3) JSON.parse 실패 시 상세 오류 로깅
-  let parsed: Omit<ReviewResult, 'charCount'>
-  try {
-    parsed = JSON.parse(clean) as Omit<ReviewResult, 'charCount'>
-  } catch (parseErr) {
-    console.error('JSON parse failed. Raw response:\n', raw)
-    throw parseErr   // 상위 catch 에서 SyntaxError 로 처리
-  }
-
-  // 4) 필수 필드 기본값 보장
-  if (!parsed.summary)     parsed.summary     = 'Unable to generate summary.'
-  if (!parsed.overallRisk) parsed.overallRisk = 'low'
-  if (!Array.isArray(parsed.riskItems)) parsed.riskItems = []
-
+  const parsed = parseAiJson(raw)
   return { ...parsed, charCount: text.length }
 }
 
@@ -165,48 +563,58 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No file uploaded.' }, { status: 400 })
     }
 
-    const allowedTypes = [
-      'application/pdf',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'text/plain',
-    ]
     const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
-    const allowedExts = ['pdf', 'docx', 'txt']
 
-    if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
-      return NextResponse.json({ error: 'Unsupported file type. Please upload PDF, DOCX, or TXT.' }, { status: 400 })
+    if (!ACCEPTED_MIMES.has(file.type) && !ACCEPTED_EXTS.has(ext)) {
+      return NextResponse.json({
+        error: `Unsupported file type (.${ext}). Supported: PDF, DOCX, DOC, RTF, ODT, TXT, MD, HTML, images (JPG/PNG/GIF/WebP/TIFF/BMP/HEIC), XLSX, XLS, PPTX, PPT, EPUB, CSV, XML, SVG, HWP, HWPX, Pages.`,
+      }, { status: 400 })
     }
 
     if (file.size > MAX_BYTES) {
-      return NextResponse.json({ error: 'File too large. Maximum size is 5 MB.' }, { status: 400 })
+      return NextResponse.json({ error: 'File too large. Maximum size is 10 MB.' }, { status: 400 })
     }
 
-    let buffer: Buffer
-    let text: string
-    try {
-      buffer = Buffer.from(await file.arrayBuffer())
-      text   = await extractText(buffer, file.type, file.name)
-    } catch (extractErr) {
-      console.error('[contract-review] text extraction failed:', extractErr)
-      return NextResponse.json({ error: 'Failed to read the file. It may be corrupted or password-protected.' }, { status: 422 })
-    }
-
-    if (!text.trim() || text.trim().length < 50) {
-      return NextResponse.json({ error: 'Could not extract text from the file. The document may be a scanned image.' }, { status: 422 })
-    }
-
+    const buffer = Buffer.from(await file.arrayBuffer())
     let result: ReviewResult
-    try {
-      result = await analyzeContract(text)
-    } catch (aiErr) {
-      console.error('[contract-review] AI analysis failed:', aiErr)
-      if (aiErr instanceof SyntaxError) {
-        return NextResponse.json({ error: 'AI response parsing failed. Please try again.' }, { status: 500 })
+
+    // ── Image files → Claude Vision OCR + analysis ──
+    if (IMAGE_EXTS.has(ext)) {
+      try {
+        result = await analyzeContractImage(buffer, ext)
+      } catch (imgErr) {
+        console.error('[contract-review] image analysis failed:', imgErr)
+        const msg = imgErr instanceof Error ? imgErr.message : 'Image analysis failed.'
+        return NextResponse.json({ error: msg }, { status: 422 })
       }
-      return NextResponse.json({ error: 'AI analysis failed. Please try again.' }, { status: 500 })
+    } else {
+      // ── Document files → text extraction + analysis ──
+      let text: string
+      try {
+        text = await extractText(buffer, file.type, file.name)
+      } catch (extractErr) {
+        console.error('[contract-review] text extraction failed:', extractErr)
+        return NextResponse.json({ error: 'Failed to read the file. It may be corrupted or password-protected.' }, { status: 422 })
+      }
+
+      if (!text.trim() || text.trim().length < 50) {
+        return NextResponse.json({
+          error: 'Could not extract enough text from the file. The document may be empty, a scanned image (try uploading as JPG/PNG), or in an unsupported encoding.',
+        }, { status: 422 })
+      }
+
+      try {
+        result = await analyzeContract(text)
+      } catch (aiErr) {
+        console.error('[contract-review] AI analysis failed:', aiErr)
+        if (aiErr instanceof SyntaxError) {
+          return NextResponse.json({ error: 'AI response parsing failed. Please try again.' }, { status: 500 })
+        }
+        return NextResponse.json({ error: 'AI analysis failed. Please try again.' }, { status: 500 })
+      }
     }
 
-    // 사용 기록 저장 (await — 실패 시 로그만 남기고 결과는 반환)
+    // 사용 기록 저장
     const { error: logErr } = await service.from('contract_review_log').insert({
       user_id: user?.id ?? null,
       ip_hash: user ? null : ipHash,

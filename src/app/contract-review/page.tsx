@@ -150,7 +150,10 @@ async function downloadPDF(result: ReviewResult, filename: string) {
 
   // ── File info ──
   F('normal'); doc.setFontSize(8); doc.setTextColor(107,114,128)
-  doc.text(`File: ${filename}  ·  ${result.charCount.toLocaleString()} characters analyzed`, MARGIN, y)
+  const charInfo = result.charCount >= 0
+    ? `${result.charCount.toLocaleString()} characters analyzed`
+    : 'Image analyzed (OCR)'
+  doc.text(`File: ${filename}  ·  ${charInfo}`, MARGIN, y)
   y += 8
 
   // ── Overall Risk 박스 (동적 높이) ──
@@ -364,15 +367,29 @@ export default function ContractReviewPage() {
       .finally(() => setQuotaLoading(false))
   }, [])
 
+  const ALLOWED_EXTS = new Set([
+    // Documents
+    "pdf", "docx", "doc", "rtf", "odt", "txt", "md", "html", "htm",
+    // Data / markup
+    "xml", "csv", "svg",
+    // Images (OCR)
+    "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "bmp", "heic", "heif",
+    // Spreadsheets
+    "xlsx", "xls",
+    // Presentations
+    "pptx", "ppt",
+    // Others
+    "epub", "hwp", "hwpx", "pages",
+  ]);
+
   function handleFileSelect(selected: File) {
-    const allowed = ["pdf", "docx", "txt"];
     const ext = selected.name.split(".").pop()?.toLowerCase() ?? "";
-    if (!allowed.includes(ext)) {
-      setError("Unsupported file type. Please upload PDF, DOCX, or TXT.");
+    if (!ALLOWED_EXTS.has(ext)) {
+      setError("Unsupported file type. Supported: PDF, DOCX, DOC, RTF, TXT, images, spreadsheets, and more.");
       return;
     }
-    if (selected.size > 5 * 1024 * 1024) {
-      setError("File too large. Maximum size is 5 MB.");
+    if (selected.size > 10 * 1024 * 1024) {
+      setError("File too large. Maximum size is 10 MB.");
       return;
     }
     setFile(selected);
@@ -579,12 +596,12 @@ export default function ContractReviewPage() {
                   <span className="text-blue-600">click to browse</span>
                 </p>
                 <p className="text-xs text-gray-400">
-                  PDF · DOCX · TXT · max 5 MB
+                  30+ formats · PDF · DOCX · DOC · Images · more · max 10 MB
                 </p>
                 <input
                   ref={inputRef}
                   type="file"
-                  accept=".pdf,.docx,.txt"
+                  accept=".pdf,.docx,.doc,.rtf,.odt,.txt,.md,.html,.htm,.xml,.csv,.svg,.jpg,.jpeg,.png,.gif,.webp,.tif,.tiff,.bmp,.heic,.heif,.xlsx,.xls,.pptx,.ppt,.epub,.hwp,.hwpx,.pages"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -622,15 +639,20 @@ export default function ContractReviewPage() {
             )}
 
             {/* Supported formats */}
-            <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-3 gap-3 text-center">
-              {["PDF", "DOCX", "TXT"].map((fmt) => (
-                <div key={fmt} className="text-xs text-gray-400">
-                  <span className="block font-mono font-semibold text-gray-600">
-                    .{fmt.toLowerCase()}
+            <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { label: "Documents", exts: "pdf, docx, doc, rtf, odt, txt, md, html" },
+                { label: "Images", exts: "jpg, png, gif, webp, tiff, bmp, heic" },
+                { label: "Data", exts: "xlsx, xls, csv, xml, svg" },
+                { label: "Others", exts: "pptx, ppt, epub, hwp, hwpx, pages" },
+              ].map((cat) => (
+                <div key={cat.label} className="text-center">
+                  <span className="block text-xs font-semibold text-gray-600 mb-0.5">
+                    {cat.label}
                   </span>
-                  {fmt === "PDF" && "Contracts, agreements"}
-                  {fmt === "DOCX" && "Word documents"}
-                  {fmt === "TXT" && "Plain text"}
+                  <span className="text-[10px] text-gray-400 leading-relaxed">
+                    {cat.exts}
+                  </span>
                 </div>
               ))}
             </div>
@@ -755,7 +777,9 @@ export default function ContractReviewPage() {
               <span className="flex items-center gap-1 flex-wrap gap-y-1">
                 <span className="flex items-center gap-1">
                   <FileText className="w-3.5 h-3.5" />
-                  {file?.name} · {result.charCount.toLocaleString()} characters analyzed
+                  {file?.name} · {result.charCount >= 0
+                    ? `${result.charCount.toLocaleString()} characters analyzed`
+                    : 'Image analyzed (OCR)'}
                 </span>
                 {remaining !== null && (
                   <span className={`ml-2 px-2 py-0.5 rounded-full font-medium ${
