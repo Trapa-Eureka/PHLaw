@@ -3,7 +3,15 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { FORM_TEMPLATES } from '@/data/formTemplates'
 import nodemailer from 'nodemailer'
+import crypto from 'crypto'
 import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+// C3: HMAC-SHA256 기반 승인 토큰 생성 — Raw ADMIN_SECRET을 URL에 노출하지 않음
+// token = HMAC-SHA256(key=ADMIN_SECRET, data=gcashRef) → 64자 hex
+// 각 GCash Ref마다 고유 토큰 생성 / DB 저장 불필요 / 서버에서 재계산으로 검증
+function makeApproveToken(gcashRef: string, secret: string): string {
+  return crypto.createHmac('sha256', secret).update(gcashRef).digest('hex')
+}
 
 const RATE_CFG: RateLimitConfig = { endpoint: 'payment_submit', limitAnon: 0, limitLoggedIn: 5 }
 
@@ -105,12 +113,14 @@ async function sendAdminNotification({
   const baseUrl       = (process.env.NEXT_PUBLIC_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '')
 
   if (!gmailUser || !gmailPassword) {
+    // C3: URL에 raw secret 대신 HMAC 토큰 사용
+    const approveToken = adminSecret ? makeApproveToken(gcashRef, adminSecret) : '(secret-not-set)'
     console.log(`[ADMIN ALERT] New payment:
   ID: ${requestId}
   Form: ${formType} (₱${price})
   GCash Ref: ${gcashRef}
   User: ${userEmail}
-  Approve: ${baseUrl}/api/admin/approve?ref=${gcashRef}&secret=${adminSecret}`)
+  Approve: ${baseUrl}/api/admin/approve?ref=${gcashRef}&token=${approveToken}`)
     return
   }
 
@@ -140,7 +150,7 @@ async function sendAdminNotification({
             <tr><td style="padding:8px 4px;color:#888">Request ID</td><td style="padding:8px 4px;font-size:12px;color:#aaa">${requestId}</td></tr>
           </table>
           <p style="margin-bottom:16px">GCash 앱에서 이체 확인 후 아래 버튼을 클릭하세요:</p>
-          <a href="${baseUrl}/api/admin/approve?ref=${gcashRef}&secret=${adminSecret}"
+          <a href="${baseUrl}/api/admin/approve?ref=${gcashRef}&token=${makeApproveToken(gcashRef, adminSecret)}"
              style="background:#111;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;display:inline-block;font-weight:bold">
             ✅ Approve Payment
           </a>

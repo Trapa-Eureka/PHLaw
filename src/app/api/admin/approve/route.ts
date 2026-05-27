@@ -1,14 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import crypto from 'crypto'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
-  const ref    = searchParams.get('ref')?.trim().toUpperCase()
-  const secret = searchParams.get('secret')
+  const ref   = searchParams.get('ref')?.trim().toUpperCase()
+  const token = searchParams.get('token')   // C3: raw secret 대신 HMAC 토큰 수신
 
-  // ── 보안 키 확인 ────────────────────────────────────────
+  // ── C3: HMAC-SHA256 토큰 검증 ───────────────────────────
+  // token = HMAC-SHA256(key=ADMIN_SECRET, data=ref) — payment/submit 에서 생성
+  // timingSafeEqual 로 타이밍 공격 방지
   const adminSecret = process.env.ADMIN_SECRET
-  if (!adminSecret || secret !== adminSecret) {
+  if (!adminSecret || !token || !ref) {
+    return new NextResponse('Unauthorized', { status: 401 })
+  }
+  const expectedToken = crypto.createHmac('sha256', adminSecret).update(ref).digest('hex')
+  const isValid =
+    token.length === 64 &&
+    crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expectedToken))
+  if (!isValid) {
     return new NextResponse('Unauthorized', { status: 401 })
   }
 

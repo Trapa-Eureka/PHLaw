@@ -139,9 +139,10 @@ export async function POST(req: NextRequest) {
   const sessionCookie = cookieStore.get('admin_session')?.value
   const adminSecret   = req.headers.get('x-admin-secret') ?? req.nextUrl.searchParams.get('secret')
   const cronAuth      = req.headers.get('authorization')
+  const cronSecret    = process.env.CRON_SECRET   // undefined 일 때 'Bearer undefined' 우회 방지
   const validSession  = sessionCookie  && sessionCookie  === process.env.ADMIN_SECRET
   const validAdmin    = adminSecret    && adminSecret    === process.env.ADMIN_SECRET
-  const validCron     = cronAuth       && cronAuth       === `Bearer ${process.env.CRON_SECRET}`
+  const validCron     = !!(cronSecret && cronAuth && cronAuth === `Bearer ${cronSecret}`)
   if (!validSession && !validAdmin && !validCron) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }

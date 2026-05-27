@@ -9,11 +9,12 @@ export async function POST(req: NextRequest) {
   // 인증: admin_session / x-admin-secret / CRON_SECRET
   const cookieStore   = await cookies()
   const sessionCookie = cookieStore.get('admin_session')?.value
-  const adminSecret   = req.headers.get('x-admin-secret') ?? req.nextUrl.searchParams.get('secret')
+  const adminSecret   = req.headers.get('x-admin-secret')   // C4: URL 쿼리 파라미터 폴백 제거 (서버 로그 노출 방지)
   const cronAuth      = req.headers.get('authorization')
+  const cronSecret    = process.env.CRON_SECRET              // C2: undefined 일 때 'Bearer undefined' 우회 방지
   const validSession  = sessionCookie  && sessionCookie  === process.env.ADMIN_SECRET
   const validAdmin    = adminSecret    && adminSecret    === process.env.ADMIN_SECRET
-  const validCron     = cronAuth       && cronAuth       === `Bearer ${process.env.CRON_SECRET}`
+  const validCron     = !!(cronSecret && cronAuth && cronAuth === `Bearer ${cronSecret}`)
   if (!validSession && !validAdmin && !validCron) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -147,6 +148,9 @@ function buildReportHtml(p: {
     ? negItems.map(n => `<li style="margin-bottom:4px;font-size:12px;color:#374151;"><strong>${n.feature}</strong>: ${n.comment || '(no comment)'}</li>`).join('')
     : '<li style="font-size:12px;color:#9ca3af;">No negative feedback this week</li>'
 
+  // Vercel Cron은 GET 요청을 보냄 → POST 위임
+  // (newsletter/send 와 동일 패턴)
+
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body style="margin:0;padding:0;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 16px;">
 <table width="600" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:12px;border:1px solid #e5e7eb;overflow:hidden;">
@@ -205,4 +209,9 @@ function buildReportHtml(p: {
 
 </table>
 </td></tr></table></body></html>`
+}
+
+// Vercel Cron은 GET 요청을 전송 — POST 로 위임
+export async function GET(req: NextRequest) {
+  return POST(req)
 }
