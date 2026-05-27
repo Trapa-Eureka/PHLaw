@@ -73,7 +73,8 @@ const BAD_BOTS = [
   'acunetix', 'nessus', 'openvas', 'w3af', 'skipfish',
   'havij', 'pangolin', 'jsql', 'bbscan',
   'python-requests/2.', 'go-http-client/1.',  // 스캐너가 자주 쓰는 기본 UA
-  'curl/7.', 'wget/',                          // 자동화 스크립트
+  // curl/wget 제거: 정상 개발 툴도 차단되는 false-positive 위험
+  // 실제 공격자는 UA를 변경하므로 보안 효과 낮음
 ]
 
 // ─────────────────────────────────────────────

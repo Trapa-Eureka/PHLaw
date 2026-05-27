@@ -68,9 +68,9 @@ export default function AdminPaymentsClient({
   async function handleRefresh() {
     setRefreshing(true)
     router.refresh()
-    // router.refresh()는 서버 데이터를 다시 가져오지만 state는 유지됨
-    // 실제 최신 데이터 반영을 위해 페이지 리로드
-    window.location.reload()
+    // router.refresh()가 Server Component 재실행 + props 갱신 처리
+    // window.location.reload() 제거: Next.js 클라이언트 네비게이션 우회 방지
+    setTimeout(() => setRefreshing(false), 1000)
   }
 
   const visible = filter === 'all'

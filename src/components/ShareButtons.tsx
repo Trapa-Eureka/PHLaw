@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Copy, Check } from 'lucide-react'
 
 interface Props {
@@ -10,6 +10,9 @@ interface Props {
 
 export default function ShareButtons({ url, title }: Props) {
   const [copied, setCopied] = useState(false)
+  // setTimeout ref — 언마운트 후 setCopied 호출 방지
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
 
   // const shareTitle = `${title} — PH-Law`
   // const appId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID
@@ -23,7 +26,8 @@ export default function ShareButtons({ url, title }: Props) {
   function handleCopy() {
     navigator.clipboard.writeText(url).then(() => {
       setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      if (timerRef.current) clearTimeout(timerRef.current)
+      timerRef.current = setTimeout(() => setCopied(false), 2000)
     })
   }
 

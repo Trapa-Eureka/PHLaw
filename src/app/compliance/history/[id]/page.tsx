@@ -157,8 +157,8 @@ export default async function ComplianceHistoryPage({
                 Compliance Areas ({result.areas.length})
               </h2>
               <div className="space-y-2">
-                {result.areas.map((area, i) => (
-                  <AreaCard key={i} area={area} />
+                {result.areas.map((area) => (
+                  <AreaCard key={area.area} area={area} />
                 ))}
               </div>
             </div>
@@ -173,7 +173,7 @@ export default async function ComplianceHistoryPage({
               </h2>
               <ol className="space-y-2">
                 {result.recommendations.map((rec, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-sm text-gray-600">
+                  <li key={`rec-${i}-${rec.slice(0, 20)}`} className="flex items-start gap-2.5 text-sm text-gray-600">
                     <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       {i + 1}
                     </span>
@@ -192,10 +192,10 @@ export default async function ComplianceHistoryPage({
                 Applicable Laws & Regulations
               </h2>
               <div className="flex flex-wrap gap-2">
-                {result.keyLaws.map((law, i) =>
+                {result.keyLaws.map((law) =>
                   law.id ? (
                     <Link
-                      key={i}
+                      key={law.id}
                       href={`/law/${law.id}`}
                       className="text-xs bg-blue-100 text-blue-800 border border-blue-300 px-2.5 py-1 rounded-full font-medium hover:bg-blue-200 hover:border-blue-400 transition-colors"
                     >
@@ -203,7 +203,7 @@ export default async function ComplianceHistoryPage({
                     </Link>
                   ) : (
                     <span
-                      key={i}
+                      key={law.text}
                       className="text-xs bg-gray-50 text-gray-400 border border-gray-200 px-2.5 py-1 rounded-full"
                     >
                       {law.text}

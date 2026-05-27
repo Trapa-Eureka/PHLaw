@@ -102,9 +102,9 @@ export default async function AskHistoryPage({
                 Referenced in PH-Law
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {row.citations.map((c, i) => (
+                {row.citations.map((c) => (
                   <Link
-                    key={i}
+                    key={c.id}
                     href={c.type === 'law' ? `/law/${c.id}` : `/case/${c.id}`}
                     className="flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2.5 hover:border-blue-300 hover:shadow-sm transition-all"
                   >

@@ -337,8 +337,8 @@ export default async function LawDetailPage({
               </div>
 
               {/* 개정 이력 */}
-              {l.amended_by?.map((a, i) => (
-                <div key={i} className="relative">
+              {l.amended_by?.map((a) => (
+                <div key={a} className="relative">
                   <div className="absolute -left-[25px] top-0.5 w-3 h-3 rounded-full bg-yellow-400 ring-2 ring-white" />
                   <p className="text-xs font-bold uppercase tracking-wide text-yellow-600 mb-0.5">Amended</p>
                   <p className="text-sm text-gray-700">{a}</p>

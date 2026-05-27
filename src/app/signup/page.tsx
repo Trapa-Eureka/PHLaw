@@ -19,7 +19,7 @@ function GoogleIcon() {
 
 export default function SignupPage() {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <SignupForm />
     </Suspense>
   )

@@ -48,8 +48,8 @@ export default async function FaqPage() {
         </p>
       ) : (
         <div className="space-y-6">
-          {faqs.map((faq, i) => (
-            <details key={i} className="group border border-gray-200 rounded-lg overflow-hidden">
+          {faqs.map((faq) => (
+            <details key={faq.question.slice(0, 40)} className="group border border-gray-200 rounded-lg overflow-hidden">
               <summary className="flex items-center justify-between px-5 py-4 cursor-pointer bg-white hover:bg-gray-50 list-none">
                 <span className="font-medium text-gray-800 pr-4">{faq.question}</span>
                 <span className="text-gray-400 group-open:rotate-180 transition-transform shrink-0">▼</span>

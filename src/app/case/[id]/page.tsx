@@ -213,11 +213,11 @@ export default async function CaseDetailPage({
             <div className="mt-4 pt-4 border-t border-gray-100">
               <p className="text-xs text-gray-500 mb-1.5 font-medium">Cited Laws</p>
               <div className="flex flex-wrap gap-1.5">
-                {citedLaws.map((raNum, i) => {
+                {citedLaws.map((raNum) => {
                   const lawData = citedLawMap.get(raNum.trim())
                   return lawData ? (
                     <Link
-                      key={i}
+                      key={lawData.id}
                       href={`/law/${lawData.id}`}
                       className="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-700 font-mono hover:bg-blue-200 transition-colors"
                       title={lawData.title}
@@ -225,7 +225,7 @@ export default async function CaseDetailPage({
                       RA {raNum}
                     </Link>
                   ) : (
-                    <span key={i} className="px-2 py-0.5 rounded text-xs bg-blue-50 text-blue-600 font-mono">
+                    <span key={raNum} className="px-2 py-0.5 rounded text-xs bg-blue-50 text-blue-600 font-mono">
                       RA {raNum}
                     </span>
                   )

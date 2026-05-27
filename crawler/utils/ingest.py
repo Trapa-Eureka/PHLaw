@@ -32,7 +32,8 @@ def get_supabase() -> Client:
 def _text_hash(text: Optional[str]) -> str:
     if not text:
         return ""
-    return hashlib.md5(text[:5000].encode()).hexdigest()
+    # MD5 → SHA-256: 충돌 저항성 강화 (변경 감지 오탐 방지)
+    return hashlib.sha256(text[:5000].encode()).hexdigest()
 
 
 def _build_embed_text_for_law(data: Dict[str, Any]) -> str:

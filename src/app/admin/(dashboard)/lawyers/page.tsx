@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, CheckCircle, XCircle, Clock, MapPin, Star } from 'lucide-react'
 import { specColor } from '@/data/lawyerData'
@@ -15,6 +15,8 @@ export default function AdminLawyersPage() {
   const [acting,   setActing]   = useState<string | null>(null)
   const [msg,      setMsg]      = useState('')
   const [error,    setError]    = useState('')
+  const msgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (msgTimerRef.current) clearTimeout(msgTimerRef.current) }, [])
 
   async function fetchLawyers() {
     setLoading(true)
@@ -49,7 +51,8 @@ export default function AdminLawyersPage() {
       setMsg(json.error ?? 'Error.')
     }
     setActing(null)
-    setTimeout(() => setMsg(''), 3000)
+    if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
+    msgTimerRef.current = setTimeout(() => setMsg(''), 3000)
   }
 
   const filtered = lawyers.filter(l => {

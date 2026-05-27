@@ -198,7 +198,7 @@ export default function AdminAnalyticsPage() {
             ) : (
               <ol className="space-y-2">
                 {topQuestions.map((q, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm">
+                  <li key={q.question.slice(0, 40)} className="flex items-start gap-2 text-sm">
                     <span className="text-xs text-gray-400 font-mono mt-0.5 shrink-0 w-5 text-right">{i + 1}.</span>
                     <span className="text-gray-700 flex-1 line-clamp-2">{q.question}</span>
                     <span className="text-xs text-gray-400 shrink-0 bg-gray-100 px-1.5 py-0.5 rounded">{q.count}x</span>
@@ -218,7 +218,7 @@ export default function AdminAnalyticsPage() {
             ) : (
               <ol className="space-y-2">
                 {topDocs.map((d, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm">
+                  <li key={d.id ?? `doc-${i}`} className="flex items-start gap-2 text-sm">
                     <span className="text-xs text-gray-400 font-mono mt-0.5 shrink-0 w-5 text-right">{i + 1}.</span>
                     <span className="text-gray-700 flex-1 line-clamp-1">{d.title || d.id}</span>
                     <span className="text-xs text-gray-400 shrink-0 bg-gray-100 px-1.5 py-0.5 rounded">{d.count}x</span>
@@ -239,7 +239,7 @@ export default function AdminAnalyticsPage() {
           ) : (
             <div className="space-y-2">
               {topPairs.map((p, i) => (
-                <div key={i} className="flex items-center gap-3 text-sm bg-gray-50 rounded-lg px-3 py-2">
+                <div key={`${p.a}||${p.b}`} className="flex items-center gap-3 text-sm bg-gray-50 rounded-lg px-3 py-2">
                   <span className="text-xs text-gray-400 font-mono shrink-0 w-5 text-right">{i + 1}.</span>
                   <span className="text-gray-700 flex-1 truncate">{p.a}</span>
                   <span className="text-xs text-gray-400">vs</span>

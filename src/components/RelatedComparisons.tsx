@@ -50,11 +50,11 @@ export default function RelatedComparisons({
         Others Also Compared
       </h3>
       <div className="space-y-2">
-        {pairs.map((p, i) => {
+        {pairs.map((p) => {
           const href = `/compare?a=${encodeURIComponent(p.doc_a_ref ?? p.doc_a_title)}&type_a=${p.doc_a_type}&b=${encodeURIComponent(p.doc_b_ref ?? p.doc_b_title)}&type_b=${p.doc_b_type}`
           return (
             <Link
-              key={i}
+              key={`${p.doc_a_ref ?? p.doc_a_title}||${p.doc_b_ref ?? p.doc_b_title}`}
               href={href}
               className="flex items-center gap-3 text-sm bg-gray-50 hover:bg-purple-50 rounded-lg px-3 py-2 transition-colors"
             >

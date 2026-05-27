@@ -154,7 +154,7 @@ export default async function ContractReviewHistoryPage({
               </h2>
               <div className="space-y-3">
                 {result.riskItems.map((item, i) => (
-                  <RiskCard key={i} item={item} index={i} />
+                  <RiskCard key={`${item.clause?.slice(0, 30) ?? i}-${item.severity}`} item={item} index={i} />
                 ))}
               </div>
             </div>

@@ -118,7 +118,7 @@ export default function CompareSummaryPanel({
                   <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">Key Differences</h4>
                   <ul className="space-y-1.5">
                     {result.differences.map((d, i) => (
-                      <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
+                      <li key={`diff-${i}-${d.slice(0, 20)}`} className="flex items-start gap-2 text-sm text-gray-700">
                         <span className="mt-0.5 w-4 h-4 rounded-full bg-red-100 text-red-600 text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span>
                         {d}
                       </li>
@@ -133,7 +133,7 @@ export default function CompareSummaryPanel({
                   <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">Similarities</h4>
                   <ul className="space-y-1.5">
                     {result.similarities.map((s, i) => (
-                      <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
+                      <li key={`sim-${i}-${s.slice(0, 20)}`} className="flex items-start gap-2 text-sm text-gray-700">
                         <span className="mt-1 w-1.5 h-1.5 rounded-full bg-green-400 shrink-0" />
                         {s}
                       </li>

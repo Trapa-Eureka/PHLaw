@@ -289,7 +289,7 @@ export default function AskPage() {
             <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-gray-100">
               {images.map((img, i) => (
                 <div
-                  key={i}
+                  key={`${img.file.name}-${i}`}
                   className="relative w-16 h-16 rounded-lg overflow-hidden border border-gray-200 shrink-0"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -314,7 +314,7 @@ export default function AskPage() {
           {imageErrors.length > 0 && (
             <div className="mt-2 space-y-0.5">
               {imageErrors.map((err, i) => (
-                <p key={i} className="text-xs text-red-500">
+                <p key={`err-${i}-${err.slice(0, 15)}`} className="text-xs text-red-500">
                   {err}
                 </p>
               ))}

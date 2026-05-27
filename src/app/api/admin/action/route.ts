@@ -3,6 +3,16 @@ import { cookies } from 'next/headers'
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyAdminSessionToken } from '@/lib/adminSession'
 
+// HTML 이스케이프 — DB 값을 이메일 HTML 템플릿에 삽입 시 XSS 방지
+function escHtml(s: string): string {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;')
+}
+
 export async function POST(req: NextRequest) {
   // ── 어드민 세션 확인 ──────────────────────────────────────
   const cookieStore = await cookies()
@@ -94,12 +104,12 @@ async function sendApprovalEmail({
         subject: `Your document is ready — ${formType}`,
         html: `
           <h2>Your document is ready!</h2>
-          <p>Your payment for <b>${formType} (₱${price})</b> has been verified and approved.</p>
-          <a href="${baseUrl}/account" style="background:#111;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;margin-top:12px;">
+          <p>Your payment for <b>${escHtml(formType)} (₱${escHtml(String(price))})</b> has been verified and approved.</p>
+          <a href="${escHtml(baseUrl)}/account" style="background:#111;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;margin-top:12px;">
             Go to My Account →
           </a>
           <p style="color:#888;font-size:12px;margin-top:24px;">
-            Request ID: ${requestId}<br>
+            Request ID: ${escHtml(requestId)}<br>
             Questions? Contact <a href="mailto:1982gaya@gmail.com">1982gaya@gmail.com</a>
           </p>
         `,

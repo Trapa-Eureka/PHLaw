@@ -43,7 +43,11 @@ export default function SearchResultCard({ result, compareChecked, onCompareTogg
     <div className={`border rounded-lg bg-white hover:border-blue-300 transition-colors ${compareChecked ? 'border-blue-400 ring-1 ring-blue-300' : 'border-gray-200'}`}>
       <div
         className={`flex items-start justify-between gap-3 px-4 py-3 ${hasSnippet ? 'cursor-pointer select-none' : ''}`}
+        role={hasSnippet ? 'button' : undefined}
+        tabIndex={hasSnippet ? 0 : undefined}
+        aria-expanded={hasSnippet ? open : undefined}
         onClick={() => hasSnippet && setOpen((v) => !v)}
+        onKeyDown={(e) => { if (hasSnippet && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen((v) => !v) } }}
       >
         {/* Compare 체크박스 */}
         {showCompare && (

@@ -757,7 +757,7 @@ export default function ContractReviewPage() {
                       return order[a.severity] - order[b.severity];
                     })
                     .map((item, i) => (
-                      <RiskCard key={i} item={item} index={i} />
+                      <RiskCard key={`${item.clause?.slice(0, 30) ?? i}-${item.severity}`} item={item} index={i} />
                     ))}
                 </div>
               </div>

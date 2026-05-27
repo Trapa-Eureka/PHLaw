@@ -60,7 +60,7 @@ export default function SearchBar({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const suggestRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // M18: 언마운트 시 타이머·진행 중 fetch 정리
   const fetchAbortRef = useRef<AbortController | null>(null);
 
