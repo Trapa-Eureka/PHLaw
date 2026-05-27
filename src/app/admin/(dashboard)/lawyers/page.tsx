@@ -14,13 +14,22 @@ export default function AdminLawyersPage() {
   const [tab,      setTab]      = useState<Tab>('pending')
   const [acting,   setActing]   = useState<string | null>(null)
   const [msg,      setMsg]      = useState('')
+  const [error,    setError]    = useState('')
 
   async function fetchLawyers() {
     setLoading(true)
-    const res  = await fetch('/api/admin/lawyers')
-    const json = await res.json()
-    setLawyers(json.lawyers ?? [])
-    setLoading(false)
+    setError('')
+    try {
+      const res = await fetch('/api/admin/lawyers')
+      if (!res.ok) throw new Error(`Server error (${res.status})`)
+      const json = await res.json()
+      setLawyers(json.lawyers ?? [])
+    } catch (e) {
+      // H10: fetch 실패 시 로딩 스피너 미해제 방지 + 오류 표시
+      setError(e instanceof Error ? e.message : 'Failed to load data.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchLawyers() }, [])
@@ -69,6 +78,12 @@ export default function AdminLawyersPage() {
         {msg && (
           <div className="mb-4 px-4 py-2.5 rounded-lg bg-green-50 border border-green-200 text-sm text-green-700">
             {msg}
+          </div>
+        )}
+        {/* H10: 에러 메시지 표시 */}
+        {error && (
+          <div className="mb-4 px-4 py-2.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
+            {error}
           </div>
         )}
 

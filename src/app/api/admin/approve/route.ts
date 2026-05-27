@@ -54,8 +54,12 @@ export async function GET(req: NextRequest) {
   }
 
   // ── 사용자 이메일 조회 ─────────────────────────────────
-  const { data: { user } } = await service.auth.admin.getUserById(payment.user_id)
-  const userEmail = user?.email ?? null
+  // H5: getUserById 실패(삭제된 유저 등) 시 비구조화 할당 크래시 방지
+  let userEmail: string | null = null
+  try {
+    const { data } = await service.auth.admin.getUserById(payment.user_id)
+    userEmail = data?.user?.email ?? null
+  } catch { /* 유저 조회 실패 시 이메일 없이 진행 */ }
 
   // ── 사용자 승인 알림 이메일 발송 ──────────────────────
   if (userEmail) {

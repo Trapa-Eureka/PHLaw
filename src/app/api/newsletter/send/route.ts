@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import nodemailer from 'nodemailer'
 import { createServiceClient } from '@/lib/supabase/server'
+import { verifyAdminSessionToken } from '@/lib/adminSession'
 
 const BASE_URL = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
 
@@ -140,7 +141,7 @@ export async function POST(req: NextRequest) {
   const adminSecret   = req.headers.get('x-admin-secret') ?? req.nextUrl.searchParams.get('secret')
   const cronAuth      = req.headers.get('authorization')
   const cronSecret    = process.env.CRON_SECRET   // undefined 일 때 'Bearer undefined' 우회 방지
-  const validSession  = sessionCookie  && sessionCookie  === process.env.ADMIN_SECRET
+  const validSession  = verifyAdminSessionToken(sessionCookie, process.env.ADMIN_SECRET)
   const validAdmin    = adminSecret    && adminSecret    === process.env.ADMIN_SECRET
   const validCron     = !!(cronSecret && cronAuth && cronAuth === `Bearer ${cronSecret}`)
   if (!validSession && !validAdmin && !validCron) {

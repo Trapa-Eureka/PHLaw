@@ -46,8 +46,10 @@ type IngestPayload = IngestLawPayload | IngestJurisprudencePayload
 
 export async function POST(request: NextRequest) {
   // 간단한 API Key 인증 (크롤러 서비스만 호출 가능)
-  const apiKey = request.headers.get('x-api-key')
-  if (apiKey !== process.env.INGEST_API_KEY) {
+  // H6: 환경변수 미설정 시 null !== undefined 우연히 차단되는 암묵적 동작 제거
+  const ingestKey = process.env.INGEST_API_KEY
+  const apiKey    = request.headers.get('x-api-key')
+  if (!ingestKey || apiKey !== ingestKey) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

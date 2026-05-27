@@ -1,16 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createServiceClient } from '@/lib/supabase/server'
+import { verifyAdminSessionToken } from '@/lib/adminSession'
 
 export async function POST(req: NextRequest) {
   // ── 어드민 세션 확인 ──────────────────────────────────────
   const cookieStore = await cookies()
   const session = cookieStore.get('admin_session')?.value
-  if (!session || session !== process.env.ADMIN_SECRET) {
+  if (!verifyAdminSessionToken(session, process.env.ADMIN_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { id, action } = await req.json()
+  // H8: 잘못된 body 전송 시 JSON 파싱 실패 → 500 크래시 방지
+  let id: string, action: string
+  try {
+    const body = await req.json()
+    id     = body.id
+    action = body.action
+  } catch {
+    return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
+  }
   if (!id || !['approve', 'reject'].includes(action)) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
   }

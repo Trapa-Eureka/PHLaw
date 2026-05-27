@@ -5,6 +5,45 @@ const nextConfig: NextConfig = {
   // dev(Turbopack)와 build(webpack) 공존 — 빈 설정으로 경고 해제
   turbopack: {},
 
+  // ── H1: HTTP 보안 헤더 ──────────────────────────────────────────────────────
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          // 클릭재킹 방지
+          { key: 'X-Frame-Options',        value: 'SAMEORIGIN' },
+          // MIME 스니핑 방지
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          // Referer 정보 최소화
+          { key: 'Referrer-Policy',        value: 'strict-origin-when-cross-origin' },
+          // 불필요한 브라우저 API 비활성화
+          { key: 'Permissions-Policy',     value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+          // DNS 프리패치 허용 (성능)
+          { key: 'X-DNS-Prefetch-Control', value: 'on' },
+          // CSP: Next.js 인라인 스크립트 + Tailwind 인라인 스타일 + Google AdSense 허용
+          // unsafe-inline/unsafe-eval: Next.js App Router 하이드레이션에 필요
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://www.googletagservices.com https://adservice.google.com",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: blob: https:",
+              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net",
+              "font-src 'self' data:",
+              "frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com",
+              "frame-ancestors 'self'",
+              "base-uri 'self'",
+              "form-action 'self'",
+              "object-src 'none'",
+            ].join('; '),
+          },
+        ],
+      },
+    ]
+  },
+
   // 프로덕션 빌드: console.* 전체 제거 (error는 유지)
   compiler: {
     removeConsole: process.env.NODE_ENV === 'production'

@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createServiceClient } from '@/lib/supabase/server'
+import { verifyAdminSessionToken } from '@/lib/adminSession'
 
 async function isAdmin() {
   const jar    = await cookies()
   const cookie = jar.get('admin_session')
-  return cookie?.value === process.env.ADMIN_SECRET
+  return verifyAdminSessionToken(cookie?.value, process.env.ADMIN_SECRET)
 }
 
 export async function GET() {

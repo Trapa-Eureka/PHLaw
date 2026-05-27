@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createServiceClient } from '@/lib/supabase/server'
+import { verifyAdminSessionToken } from '@/lib/adminSession'
 
 export async function GET(req: NextRequest) {
   // ── 어드민 인증 ──
   const cookieStore = await cookies()
   const session = cookieStore.get('admin_session')?.value
-  if (!session || session !== process.env.ADMIN_SECRET) {
+  if (!verifyAdminSessionToken(session, process.env.ADMIN_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

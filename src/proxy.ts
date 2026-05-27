@@ -84,8 +84,11 @@ type DetectResult = { blocked: true; type: string; rule: string } | { blocked: f
 
 function detectAttack(pathname: string, search: string, userAgent: string): DetectResult {
   const fullPath = pathname.toLowerCase()
-  const query    = decodeURIComponent(search).toLowerCase()
-  const ua       = userAgent.toLowerCase()
+  // H4: 잘못된 URL 인코딩(%zz 등) → URIError → 미들웨어 전체 크래시 방지
+  let query = ''
+  try { query = decodeURIComponent(search).toLowerCase() }
+  catch { query = search.toLowerCase() }
+  const ua = userAgent.toLowerCase()
 
   // 경로 스캔
   for (const p of MALICIOUS_PATHS) {

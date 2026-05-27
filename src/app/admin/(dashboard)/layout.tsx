@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import AdminSidebar from './AdminSidebar'
+import { verifyAdminSessionToken } from '@/lib/adminSession'
 
 export const metadata = { title: 'Admin — PH-Law' }
 
@@ -12,7 +13,7 @@ export default async function DashboardLayout({
   const cookieStore = await cookies()
   const session = cookieStore.get('admin_session')?.value
 
-  if (!session || session !== process.env.ADMIN_SECRET) {
+  if (!verifyAdminSessionToken(session, process.env.ADMIN_SECRET)) {
     redirect('/admin/login')
   }
 

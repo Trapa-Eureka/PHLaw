@@ -141,6 +141,22 @@ function stripHtmlTags(html: string): string {
     .trim()
 }
 
+// ─── ExcelJS 셀 값 → 문자열 변환 ────────────────────────────────────────────
+
+function excelCellToString(v: unknown): string {
+  if (v == null) return ''
+  if (typeof v !== 'object') return String(v)
+  // RichText: { richText: [{text: string}] }
+  if ('richText' in (v as object)) {
+    return ((v as { richText: { text: string }[] }).richText ?? []).map(r => r.text).join('')
+  }
+  // Hyperlink: { text: string, hyperlink: string }
+  if ('text' in (v as object)) return String((v as { text: unknown }).text)
+  // Formula result: { formula: string, result: unknown }
+  if ('result' in (v as object)) return String((v as { result: unknown }).result)
+  return String(v)
+}
+
 // ─── Text extraction (documents) ─────────────────────────────────────────────
 
 async function extractText(buffer: Buffer, mimeType: string, filename: string): Promise<string> {
@@ -208,25 +224,26 @@ async function extractText(buffer: Buffer, mimeType: string, filename: string): 
     return stripHtmlTags(buffer.toString('utf-8'))
   }
 
-  // ── XLSX ──
+  // ── XLSX / XLS — H3: xlsx(CVE-2023-30533) → exceljs 교체 ──
   if (
     mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-    ext === 'xlsx'
+    mimeType === 'application/vnd.ms-excel' ||
+    ext === 'xlsx' || ext === 'xls'
   ) {
-    const XLSX = await import('xlsx')
-    const wb = XLSX.read(buffer, { type: 'buffer' })
-    return wb.SheetNames
-      .map(name => XLSX.utils.sheet_to_csv(wb.Sheets[name]))
-      .join('\n\n')
-  }
-
-  // ── XLS (legacy Excel) ──
-  if (mimeType === 'application/vnd.ms-excel' || ext === 'xls') {
-    const XLSX = await import('xlsx')
-    const wb = XLSX.read(buffer, { type: 'buffer' })
-    return wb.SheetNames
-      .map(name => XLSX.utils.sheet_to_csv(wb.Sheets[name]))
-      .join('\n\n')
+    const ExcelJS = (await import('exceljs')).default
+    const wb = new ExcelJS.Workbook()
+    // exceljs는 xls(legacy binary)를 직접 지원하지 않으므로 xlsx 파서로 시도
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await wb.xlsx.load(buffer as any)
+    const rows: string[] = []
+    wb.eachSheet(ws => {
+      ws.eachRow(row => {
+        // row.values[0]은 항상 undefined (1-based) → slice(1)
+        const cells = (row.values as unknown[]).slice(1)
+        rows.push(cells.map(v => excelCellToString(v)).join(','))
+      })
+    })
+    return rows.join('\n')
   }
 
   // ── PPTX (ZIP-based) ──

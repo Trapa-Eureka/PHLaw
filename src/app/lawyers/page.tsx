@@ -95,21 +95,27 @@ function LawyersContent() {
   const [total,    setTotal]    = useState(0)
   const [freeUsed, setFreeUsed] = useState(0)
   const [q,        setQ]        = useState(urlQ)
+  const [error,    setError]    = useState<string | null>(null)
 
   const freeLeft = Math.max(0, FREE_LISTING_LIMIT - freeUsed)
 
   async function fetchLawyers(spec: string, city: string, query: string) {
     setLoading(true)
+    setError(null)
     try {
       const p = new URLSearchParams()
       if (spec)  p.set('spec', spec)
       if (city)  p.set('city', city)
       if (query) p.set('q', query)
-      const res  = await fetch(`/api/lawyers?${p}`)
+      const res = await fetch(`/api/lawyers?${p}`)
+      if (!res.ok) throw new Error(`Server error (${res.status})`)
       const json = await res.json()
       setLawyers(json.lawyers ?? [])
       setTotal(json.total ?? 0)
       setFreeUsed(json.free_used ?? 0)
+    } catch (e) {
+      // H9: fetch 에러 무시 방지 — 사용자에게 오류 표시
+      setError(e instanceof Error ? e.message : 'Failed to load lawyers. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -249,6 +255,13 @@ function LawyersContent() {
                 <button onClick={() => pushUrl(urlSpec, '', urlQ)} className="ml-0.5 hover:opacity-70">×</button>
               </span>
             )}
+          </div>
+        )}
+
+        {/* H9: 에러 메시지 표시 */}
+        {error && (
+          <div className="mb-4 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+            {error}
           </div>
         )}
 

@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createServiceClient } from '@/lib/supabase/server'
 import AdminPaymentsClient from './AdminPaymentsClient'
+import { verifyAdminSessionToken } from '@/lib/adminSession'
 
 export const metadata = { title: 'Admin — Payments' }
 
@@ -23,7 +24,7 @@ export default async function AdminPaymentsPage() {
   const session = cookieStore.get('admin_session')?.value
   // admin_session 쿠키가 path='/'로 설정되어 있어야 /api/* 요청에도 전송됨
 
-  if (!session || session !== process.env.ADMIN_SECRET) {
+  if (!verifyAdminSessionToken(session, process.env.ADMIN_SECRET)) {
     redirect('/admin/login')
   }
 
