@@ -37,8 +37,9 @@ export default async function LawyerProfilePage({ params }: { params: Promise<{ 
 
   const l = data as Lawyer
 
-  // Increment profile views (fire-and-forget)
-  supabase.from('lawyers').update({ profile_views: l.profile_views + 1 }).eq('id', id).then(() => {})
+  // M22: profile_views 오류 로깅 추가 (fire-and-forget, 오류 무시 방지)
+  supabase.from('lawyers').update({ profile_views: (l.profile_views ?? 0) + 1 }).eq('id', id)
+    .then(({ error: e }) => { if (e) console.error('[lawyer-profile] profile_views increment failed:', e.message) })
 
   return (
     <div className="min-h-screen bg-gray-50">

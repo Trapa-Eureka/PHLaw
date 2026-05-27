@@ -55,8 +55,11 @@ export async function GET(request: NextRequest) {
   const query    = searchParams.get('q')?.trim()
   const category = searchParams.get('category') as LawCategory | null
   const type     = searchParams.get('type')   // law | jurisprudence | lgu_ordinance | all
-  const perPage  = Math.min(parseInt(searchParams.get('per_page') ?? '7'), 200)
-  const page     = Math.max(1, parseInt(searchParams.get('page') ?? '1'))
+  // M7: parseInt('abc') → NaN → slice(NaN,NaN) → 빈 결과 무음 반환 방지
+  const rawPerPage = parseInt(searchParams.get('per_page') ?? '7')
+  const rawPage    = parseInt(searchParams.get('page') ?? '1')
+  const perPage    = Math.min(Number.isNaN(rawPerPage) ? 7  : rawPerPage, 200)
+  const page       = Math.max(1, Number.isNaN(rawPage)  ? 1 : rawPage)
 
   if (!query || query.length < 2) {
     return NextResponse.json({ error: 'Query must be at least 2 characters' }, { status: 400 })

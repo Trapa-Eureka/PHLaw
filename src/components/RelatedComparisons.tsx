@@ -25,16 +25,20 @@ export default function RelatedComparisons({
   useEffect(() => {
     if (!currentRefA && !currentRefB) return
 
+    // M19: AbortController — 언마운트 후 setPairs 호출 방지
+    const controller = new AbortController()
     const params = new URLSearchParams()
     if (currentRefA) params.set('ref', currentRefA)
     else if (currentRefB) params.set('ref', currentRefB)
 
-    fetch(`/api/compare/related?${params}`)
+    fetch(`/api/compare/related?${params}`, { signal: controller.signal })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (data?.pairs) setPairs(data.pairs)
       })
-      .catch(() => {})
+      .catch((e) => { if (e.name !== 'AbortError') console.error('[RelatedComparisons]', e) })
+
+    return () => controller.abort()
   }, [currentRefA, currentRefB])
 
   if (pairs.length === 0) return null

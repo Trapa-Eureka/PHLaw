@@ -196,7 +196,9 @@ export default function CompliancePage() {
   const [quotaLoading, setQuotaLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/compliance/quota", { cache: "no-store" })
+    // M17: AbortController — 언마운트 후 setState 호출 방지
+    const controller = new AbortController();
+    fetch("/api/compliance/quota", { cache: "no-store", signal: controller.signal })
       .then((r) => r.json())
       .then((data) => {
         if (data.remaining !== null) {
@@ -206,8 +208,9 @@ export default function CompliancePage() {
           if (data.remaining === 0) setLimitReached(true);
         }
       })
-      .catch(() => {})
-      .finally(() => setQuotaLoading(false));
+      .catch((e) => { if (e.name !== "AbortError") console.error("[compliance/quota]", e); })
+      .finally(() => { if (!controller.signal.aborted) setQuotaLoading(false); });
+    return () => controller.abort();
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {

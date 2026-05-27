@@ -41,8 +41,12 @@ export default function FormPreviewPage({
 
   // ── 로그인 체크 ──────────────────────────────────────
   useEffect(() => {
+    // M24: mounted 플래그 — 언마운트 후 setState/router.push 호출 방지
+    // (Supabase auth API는 AbortSignal 미지원)
+    let mounted = true;
     const supabase = createClient();
     supabase.auth.getUser().then(({ data: { user: u } }) => {
+      if (!mounted) return;
       if (!u) {
         // 비로그인 → 로그인 페이지로 (현재 URL을 next로 보존)
         const current = `/forms/${type}/preview${data ? `?data=${data}` : ""}`;
@@ -52,6 +56,7 @@ export default function FormPreviewPage({
       setUser(u);
       setStep("payment");
     });
+    return () => { mounted = false; };
   }, [type, data, router]);
 
   // ── 문서 HTML 빌드 ────────────────────────────────────

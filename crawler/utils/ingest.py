@@ -18,8 +18,15 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
 
+# M14: 함수 호출마다 새 클라이언트 생성 → 연결 고갈 방지 — 모듈 수준 싱글톤
+_supabase_client: Optional[Client] = None
+
+
 def get_supabase() -> Client:
-    return create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    global _supabase_client
+    if _supabase_client is None:
+        _supabase_client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    return _supabase_client
 
 
 def _text_hash(text: Optional[str]) -> str:
@@ -150,8 +157,11 @@ async def upsert_chunks(law_id: str, markdown: str) -> int:
     try:
         supabase = get_supabase()
 
-        # 기존 청크 삭제
-        supabase.table("law_chunks").delete().eq("law_id", law_id).execute()
+        # M13: 삭제 전 구 row ID 수집 → Insert-then-delete 패턴
+        # 기존: DELETE 후 INSERT 중 실패 → 청크 데이터 영구 손실
+        # 개선: INSERT 성공 확인 후 구 청크 삭제 → 중간 실패 시 기존 데이터 보존
+        old_resp = supabase.table("law_chunks").select("id").eq("law_id", law_id).execute()
+        old_ids: List[str] = [r["id"] for r in (old_resp.data or [])]
 
         inserted = 0
         for chunk in chunks:
@@ -176,6 +186,10 @@ async def upsert_chunks(law_id: str, markdown: str) -> int:
 
             supabase.table("law_chunks").insert(row).execute()
             inserted += 1
+
+        # 모든 신규 청크 삽입 성공 후에만 구 청크 삭제
+        if old_ids:
+            supabase.table("law_chunks").delete().in_("id", old_ids).execute()
 
         logger.info(f"law_chunks: {inserted} chunks saved for law_id={law_id}")
         return inserted

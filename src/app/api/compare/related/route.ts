@@ -25,6 +25,11 @@ export async function GET(req: NextRequest) {
       .limit(10),
   ])
 
+  // M10: Supabase 오류 무시 방지 — 에러 로깅 (UI는 graceful degradation 유지)
+  if (resA.error || resB.error) {
+    console.error('[compare/related] Supabase query failed:', resA.error ?? resB.error)
+  }
+
   type Row = {
     doc_a_ref: string | null; doc_a_title: string; doc_a_type: string
     doc_b_ref: string | null; doc_b_title: string; doc_b_type: string

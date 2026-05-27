@@ -62,7 +62,9 @@ export default function AskPage() {
   const [quotaLoading, setQuotaLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/ask/quota", { cache: "no-store" })
+    // M15: AbortController — 언마운트 후 setState 호출 방지
+    const controller = new AbortController();
+    fetch("/api/ask/quota", { cache: "no-store", signal: controller.signal })
       .then((r) => r.json())
       .then((data) => {
         if (data.remaining !== null) {
@@ -72,8 +74,9 @@ export default function AskPage() {
           if (data.remaining === 0) setLimitReached(true);
         }
       })
-      .catch(() => {})
-      .finally(() => setQuotaLoading(false));
+      .catch((e) => { if (e.name !== "AbortError") console.error("[ask/quota]", e); })
+      .finally(() => { if (!controller.signal.aborted) setQuotaLoading(false); });
+    return () => controller.abort();
   }, []);
 
   const [images, setImages] = useState<ImageFile[]>([]);

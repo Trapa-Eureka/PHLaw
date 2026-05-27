@@ -61,6 +61,8 @@ export default function SearchBar({
   const [activeIdx, setActiveIdx] = useState(-1);
   const suggestRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
+  // M18: 언마운트 시 타이머·진행 중 fetch 정리
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     setQuery(initialQuery);
@@ -80,23 +82,34 @@ export default function SearchBar({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // M18: 언마운트 시 미해제 타이머·fetch 정리
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      fetchAbortRef.current?.abort();
+    };
+  }, []);
+
   // Autocomplete fetch with debounce
   const fetchSuggestions = useCallback((q: string) => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    fetchAbortRef.current?.abort(); // 이전 진행 중 fetch 취소
     if (q.trim().length < 2) {
       setSuggestions([]);
       setShowSuggestions(false);
       return;
     }
     debounceRef.current = setTimeout(async () => {
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
       try {
-        const res = await fetch(`/api/autocomplete?q=${encodeURIComponent(q.trim())}`);
+        const res = await fetch(`/api/autocomplete?q=${encodeURIComponent(q.trim())}`, { signal: controller.signal });
         if (!res.ok) return;
         const data = await res.json();
         setSuggestions(data.suggestions ?? []);
         setShowSuggestions((data.suggestions ?? []).length > 0);
         setActiveIdx(-1);
-      } catch { /* ignore */ }
+      } catch (e) { if ((e as Error).name !== "AbortError") { /* ignore */ } }
     }, 250);
   }, []);
 

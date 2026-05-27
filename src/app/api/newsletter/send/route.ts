@@ -216,24 +216,30 @@ export async function POST(req: NextRequest) {
       socketTimeout:     10000,
     })
 
-    // ── 구독자별 발송 ─────────────────────────────────────────
+    // ── 구독자별 발송 (M12: 순차→배치 병렬 — Vercel 60초 제한 대응) ─────
+    // 10개씩 동시 발송: ~1.5s/건 × 10 = ~15s/배치 → 구독자 240명까지 60초 내 처리
     let sent = 0
     let failed = 0
+    const BATCH_SIZE = 10
+    const totalItems = laws.length + cases.length + issuances.length
 
-    for (const sub of subs) {
-      const unsubUrl = `${BASE_URL}/api/newsletter/unsubscribe?token=${sub.unsubscribe_token}`
-      const html = buildEmailHtml({ laws, cases, issuances, weekLabel, unsubscribeUrl: unsubUrl })
-
-      try {
-        await transporter.sendMail({
-          from:    `"PH-Law Weekly" <${process.env.GMAIL_USER}>`,
-          to:      sub.email,
-          subject: `PH-Law Weekly: ${laws.length + cases.length + issuances.length} new items — ${weekLabel}`,
-          html,
+    for (let i = 0; i < subs.length; i += BATCH_SIZE) {
+      const batch = subs.slice(i, i + BATCH_SIZE)
+      const results = await Promise.allSettled(
+        batch.map(sub => {
+          const unsubUrl = `${BASE_URL}/api/newsletter/unsubscribe?token=${sub.unsubscribe_token}`
+          const html = buildEmailHtml({ laws, cases, issuances, weekLabel, unsubscribeUrl: unsubUrl })
+          return transporter.sendMail({
+            from:    `"PH-Law Weekly" <${process.env.GMAIL_USER}>`,
+            to:      sub.email,
+            subject: `PH-Law Weekly: ${totalItems} new items — ${weekLabel}`,
+            html,
+          })
         })
-        sent++
-      } catch {
-        failed++
+      )
+      for (const r of results) {
+        if (r.status === 'fulfilled') sent++
+        else failed++
       }
     }
 

@@ -353,7 +353,9 @@ export default function ContractReviewPage() {
   const [quotaLoading, setQuotaLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/contract-review/quota', { cache: 'no-store' })
+    // M16: AbortController — 언마운트 후 setState 호출 방지
+    const controller = new AbortController()
+    fetch('/api/contract-review/quota', { cache: 'no-store', signal: controller.signal })
       .then(r => r.json())
       .then(data => {
         if (data.remaining !== null) {
@@ -363,8 +365,9 @@ export default function ContractReviewPage() {
           if (data.remaining === 0) setLimitReached(true)
         }
       })
-      .catch(() => {/* quota 실패 시 무시 */})
-      .finally(() => setQuotaLoading(false))
+      .catch((e) => { if (e.name !== 'AbortError') console.error('[contract-review/quota]', e) })
+      .finally(() => { if (!controller.signal.aborted) setQuotaLoading(false) })
+    return () => controller.abort()
   }, [])
 
   const ALLOWED_EXTS = new Set([

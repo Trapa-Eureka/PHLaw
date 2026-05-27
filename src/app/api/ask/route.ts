@@ -340,6 +340,14 @@ Answer accurately and thoroughly based on the Philippine legal references provid
       { type: 'text' as const, text: `Question: ${question}${context}` },
     ]
 
+    // ── 3. 사용 기록 선점 저장 (M9: AI 호출 전 기록 — 타임아웃 시 한도 우회 방지)
+    // AI 응답 성공 여부와 무관하게 quota 차감 보장
+    const { error: logErr } = await service.from('ask_log').insert({
+      user_id: user?.id ?? null,
+      ip_hash: user ? null : ipHash,
+    })
+    if (logErr) console.error('[/api/ask] log insert failed:', logErr)
+
     const message = await anthropic.messages.create({
       model:      'claude-sonnet-4-6',
       max_tokens: 1200,
@@ -348,13 +356,6 @@ Answer accurately and thoroughly based on the Philippine legal references provid
     })
 
     const answer = message.content[0].type === 'text' ? message.content[0].text : ''
-
-    // ── 3. 사용 기록 저장 (awaited — fire-and-forget는 서버리스에서 미실행)
-    const { error: logErr } = await service.from('ask_log').insert({
-      user_id: user?.id ?? null,
-      ip_hash: user ? null : ipHash,
-    })
-    if (logErr) console.error('[/api/ask] log insert failed:', logErr)
 
     // 히스토리 저장 (로그인 + 비로그인 모두 수집)
     let savedId: string | null = null

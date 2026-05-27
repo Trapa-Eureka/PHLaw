@@ -39,14 +39,17 @@ export default function AdminAnalyticsPage() {
   const [error, setError]     = useState('')
 
   useEffect(() => {
-    fetch('/api/admin/analytics')
+    // M23: AbortController — 언마운트 후 setState 호출 방지
+    const controller = new AbortController()
+    fetch('/api/admin/analytics', { signal: controller.signal })
       .then(r => {
         if (r.status === 401) throw new Error('Unauthorized')
         return r.json()
       })
       .then(setData)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
+      .catch(e => { if (e.name !== 'AbortError') setError(e.message) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
   }, [])
 
   if (loading) {

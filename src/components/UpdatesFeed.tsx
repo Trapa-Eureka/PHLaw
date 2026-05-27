@@ -119,25 +119,28 @@ export default function UpdatesFeed() {
   const [filter, setFilter] = useState<UpdateFilter>("all");
   const [page, setPage] = useState(1);
 
-  const fetchUpdates = async (cat: CategoryFilter, type: UpdateFilter) => {
+  // M21: AbortController — 탭 전환 시 이전 fetch 취소 + 언마운트 후 setState 방지
+  const fetchUpdates = async (cat: CategoryFilter, type: UpdateFilter, signal?: AbortSignal) => {
     setLoading(true);
     try {
       const params = new URLSearchParams({ limit: "50" });
       if (type !== "all") params.set("type", type);
       if (cat !== "all") params.set("record_type", cat);
-      const res = await fetch(`/api/updates?${params}`);
+      const res = await fetch(`/api/updates?${params}`, { signal });
       const json = await res.json();
       setUpdates(json.updates ?? []);
     } catch (e) {
-      console.error(e);
+      if ((e as Error).name !== "AbortError") console.error(e);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
+    const controller = new AbortController();
     setPage(1);
-    fetchUpdates(category, filter);
+    fetchUpdates(category, filter, controller.signal);
+    return () => controller.abort();
   }, [category, filter]);
 
   const totalPages = Math.ceil(updates.length / PAGE_SIZE);

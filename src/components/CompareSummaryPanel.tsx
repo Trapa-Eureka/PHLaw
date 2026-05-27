@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
 import AiFeedback from '@/components/AiFeedback'
 
@@ -30,9 +30,15 @@ export default function CompareSummaryPanel({
   const [error, setError]     = useState('')
   const [open, setOpen]       = useState(false)
   const [fetched, setFetched] = useState(false)
+  // M20: 버튼 트리거 fetch — 언마운트 시 진행 중 요청 취소
+  const abortRef = useRef<AbortController | null>(null)
+  useEffect(() => { return () => { abortRef.current?.abort() } }, [])
 
   async function fetchSummary() {
     if (fetched) { setOpen(v => !v); return }
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
     setLoading(true)
     setOpen(true)
     setError('')
@@ -41,6 +47,7 @@ export default function CompareSummaryPanel({
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ docA, docB }),
+        signal:  controller.signal,
       })
       const json = await res.json()
       if (!res.ok) {
@@ -49,10 +56,10 @@ export default function CompareSummaryPanel({
         setResult(json)
         setFetched(true)
       }
-    } catch {
-      setError('Network error. Please try again.')
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setError('Network error. Please try again.')
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
   }
 
