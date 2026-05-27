@@ -56,6 +56,12 @@ jobs:
   # ── 메인 크롤 (RA / EO / 판례 / 행정규칙 / LGU) ──────────────────────
   crawl:
     runs-on: ubuntu-latest
+    # M25: .env 파일 디스크 기록 제거 → job 레벨 env 블록으로 대체
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+      INGEST_API_KEY: ${{ secrets.INGEST_API_KEY }}
     defaults:
       run:
         working-directory: crawler
@@ -76,15 +82,6 @@ jobs:
 
       - name: Install Playwright chromium (LGU spider용)
         run: playwright install chromium --with-deps 2>/dev/null || true
-
-      - name: Create .env
-        run: |
-          cat > .env << EOF
-          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          VOYAGE_API_KEY=${{ secrets.VOYAGE_API_KEY }}
-          INGEST_API_KEY=${{ secrets.INGEST_API_KEY }}
-          EOF
 
       - name: Determine run args
         id: args
@@ -151,6 +148,12 @@ jobs:
   crawl-sc-elibrary:
     if: github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1'
     runs-on: ubuntu-latest
+    # M25: .env 파일 디스크 기록 제거 → job 레벨 env 블록으로 대체
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+      INGEST_API_KEY: ${{ secrets.INGEST_API_KEY }}
     defaults:
       run:
         working-directory: crawler
@@ -165,15 +168,6 @@ jobs:
           cache-dependency-path: crawler/requirements.txt
 
       - run: pip install -r requirements.txt
-
-      - name: Create .env
-        run: |
-          cat > .env << EOF
-          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          VOYAGE_API_KEY=${{ secrets.VOYAGE_API_KEY }}
-          INGEST_API_KEY=${{ secrets.INGEST_API_KEY }}
-          EOF
 
       - name: Run SC E-Library crawl
         run: python run_all.py --juris-only
@@ -189,6 +183,12 @@ jobs:
   crawl-targeted:
     if: github.event_name == 'schedule' && github.event.schedule == '0 5 1 * *'
     runs-on: ubuntu-latest
+    # M25: .env 파일 디스크 기록 제거 → job 레벨 env 블록으로 대체
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+      INGEST_API_KEY: ${{ secrets.INGEST_API_KEY }}
     defaults:
       run:
         working-directory: crawler
@@ -203,15 +203,6 @@ jobs:
           cache-dependency-path: crawler/requirements.txt
 
       - run: pip install -r requirements.txt
-
-      - name: Create .env
-        run: |
-          cat > .env << EOF
-          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          VOYAGE_API_KEY=${{ secrets.VOYAGE_API_KEY }}
-          INGEST_API_KEY=${{ secrets.INGEST_API_KEY }}
-          EOF
 
       - name: Run targeted crawl
         run: python run_all.py --targeted
@@ -227,6 +218,12 @@ jobs:
   crawl-chanrobles:
     if: github.event_name == 'schedule' && github.event.schedule == '0 4 * * 3'
     runs-on: ubuntu-latest
+    # M25: .env 파일 디스크 기록 제거 → job 레벨 env 블록으로 대체
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+      INGEST_API_KEY: ${{ secrets.INGEST_API_KEY }}
     defaults:
       run:
         working-directory: crawler
@@ -241,15 +238,6 @@ jobs:
           cache-dependency-path: crawler/requirements.txt
 
       - run: pip install -r requirements.txt
-
-      - name: Create .env
-        run: |
-          cat > .env << EOF
-          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          VOYAGE_API_KEY=${{ secrets.VOYAGE_API_KEY }}
-          INGEST_API_KEY=${{ secrets.INGEST_API_KEY }}
-          EOF
 
       - name: Run Chan Robles crawl
         run: python run_all.py --chanrobles

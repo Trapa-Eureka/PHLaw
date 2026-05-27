@@ -70,17 +70,25 @@ async def fetch(url: str, timeout: int = 30, extra_headers: Optional[Dict[str, s
         return response.text
 
 
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=2, min=4, max=30),
+    retry=retry_if_exception_type((httpx.HTTPError, httpx.TimeoutException)),
+    reraise=True,
+)
 async def proxy_fetch(url: str, timeout: int = 60, render: bool = False) -> str:
     """
     ScraperAPI 프록시를 통한 403 차단 우회 fetch.
     DOLE / SEC / OG-AO 등 IP 차단 사이트 전용.
-    .env에 SCRAPERAPI_KEY 필요 (무료: 1,000크레딧/월 — scraperapi.com).
+    환경변수 SCRAPERAPI_KEY 필요 (무료: 1,000크레딧/월 — scraperapi.com).
     render=True: JS 렌더링 필요한 사이트 (크레딧 5배 소모).
+
+    M26: @retry 추가 (fetch()와 동일 정책) + ScraperAPI 200 에러 응답 감지.
     """
     api_key = os.getenv("SCRAPERAPI_KEY", "")
     if not api_key:
-        raise ValueError("SCRAPERAPI_KEY가 .env에 없습니다. scraperapi.com에서 무료 발급 후 추가하세요.")
-    params = {"api_key": api_key, "url": url}
+        raise ValueError("SCRAPERAPI_KEY 환경변수가 없습니다. scraperapi.com에서 무료 발급 후 추가하세요.")
+    params: dict = {"api_key": api_key, "url": url}
     if render:
         params["render"] = "true"
     import urllib.parse
@@ -88,8 +96,13 @@ async def proxy_fetch(url: str, timeout: int = 60, render: bool = False) -> str:
     async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
         response = await client.get(proxy_url)
         response.raise_for_status()
+        text = response.text
+        # ScraperAPI가 HTTP 200이지만 에러 JSON을 반환하는 엣지 케이스 감지
+        # (크레딧 소진, 잘못된 API 키 등)
+        if text.lstrip().startswith('{"error"'):
+            raise httpx.HTTPError(f"ScraperAPI error response for {url}: {text[:200]}")
         logger.info(f"[ScraperAPI] {url} [{response.status_code}]")
-        return response.text
+        return text
 
 
 @retry(
