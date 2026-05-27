@@ -95,8 +95,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields.' }, { status: 400 })
     }
 
+    // M5: 프롬프트 인젝션 차단 — 사용자 입력 길이 제한 + 개행 제거
+    // entityType/sector/ownership: max 100자 / concern: max 500자
+    const capInput = (s: string | null | undefined, max: number) =>
+      String(s ?? '').slice(0, max).replace(/[\r\n]+/g, ' ').trim()
+
+    const safeEntityType = capInput(entityType, 100)
+    const safeSector     = capInput(sector, 100)
+    const safeOwnership  = capInput(ownership, 100)
+    const safeConcern    = capInput(concern, 500)
+
     // ── RAG: relevant Philippine laws ──
-    const ragQuery = `${entityType} ${sector} Philippines business compliance ${ownership} foreign investment corporate registration`
+    const ragQuery = `${safeEntityType} ${safeSector} Philippines business compliance ${safeOwnership} foreign investment corporate registration`
     let ragContext = ''
 
     try {
@@ -133,10 +143,10 @@ export async function POST(req: NextRequest) {
     const prompt = `You are a Philippine business law expert specializing in corporate compliance, foreign investment regulations, and business registration.
 
 Business Profile:
-- Entity Type: ${entityType}
-- Business Sector: ${sector}
-- Ownership Structure: ${ownership}
-- Specific Concern: ${concern?.trim() || 'General compliance check'}
+- Entity Type: ${safeEntityType}
+- Business Sector: ${safeSector}
+- Ownership Structure: ${safeOwnership}
+- Specific Concern: ${safeConcern || 'General compliance check'}
 
 ${ragContext ? `RELEVANT PHILIPPINE LAWS:\n${ragContext}\n\n` : ''}Assess compliance for this Philippine business scenario. Apply: Revised Corporation Code (RA 11232), Foreign Investments Act (RA 7042 as amended by RA 8179), current Foreign Investment Negative List (FINL), Anti-Dummy Law, Retail Trade Liberalization Act (RA 11595), Labor Code (PD 442), NIRC/BIR regulations, Local Government Code (RA 7160), and any relevant industry-specific laws.
 
@@ -277,10 +287,10 @@ Rules:
         .from('compliance_checks')
         .insert({
           user_id:     user.id,
-          entity_type: entityType,
-          sector,
-          ownership,
-          concern:     concern?.trim() || '',
+          entity_type: safeEntityType,
+          sector:      safeSector,
+          ownership:   safeOwnership,
+          concern:     safeConcern,
           result:      parsed,
         })
         .select('id')

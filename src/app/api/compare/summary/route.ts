@@ -32,8 +32,13 @@ export async function POST(req: NextRequest) {
     const snippetA = docA.body.slice(0, 3000)
     const snippetB = docB.body.slice(0, 3000)
 
-    const labelA = `${docA.refNo ? docA.refNo + ' — ' : ''}${docA.title}`
-    const labelB = `${docB.refNo ? docB.refNo + ' — ' : ''}${docB.title}`
+    // M4: 프롬프트 인젝션 차단 — title/refNo 길이 제한 + 개행 제거
+    // refNo: max 50자 / title: max 150자 (충분한 식별 정보 유지)
+    const cap = (s: string | null | undefined, max: number) =>
+      String(s ?? '').slice(0, max).replace(/[\r\n]+/g, ' ').trim()
+
+    const labelA = `${cap(docA.refNo, 50) ? cap(docA.refNo, 50) + ' — ' : ''}${cap(docA.title, 150)}`
+    const labelB = `${cap(docB.refNo, 50) ? cap(docB.refNo, 50) + ' — ' : ''}${cap(docB.title, 150)}`
 
     const prompt = `You are a Philippine legal analyst. Compare the following two legal documents and provide a concise, structured comparison.
 

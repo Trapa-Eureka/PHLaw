@@ -2,6 +2,16 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import crypto from 'crypto'
 
+// M1: HTML 이스케이프 — 사용자 입력을 HTML 응답에 직접 삽입 시 XSS 방지
+function escHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;')
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const ref   = searchParams.get('ref')?.trim().toUpperCase()
@@ -78,9 +88,9 @@ export async function GET(req: NextRequest) {
     <head><meta charset="utf-8"><title>Payment Approved</title></head>
     <body style="font-family:sans-serif;max-width:480px;margin:60px auto;text-align:center;">
       <h2 style="color:#16a34a;">✅ Payment Approved</h2>
-      <p><b>GCash Ref:</b> ${ref}</p>
-      <p><b>User:</b> ${userEmail ?? 'Unknown'}</p>
-      <p><b>Form:</b> ${payment.form_type} (₱${payment.price})</p>
+      <p><b>GCash Ref:</b> ${escHtml(ref)}</p>
+      <p><b>User:</b> ${escHtml(userEmail ?? 'Unknown')}</p>
+      <p><b>Form:</b> ${escHtml(payment.form_type)} (₱${Number(payment.price).toFixed(2)})</p>
       <p style="color:#666;margin-top:20px;">User has been notified by email.</p>
     </body>
     </html>

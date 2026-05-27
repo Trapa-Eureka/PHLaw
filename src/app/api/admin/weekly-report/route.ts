@@ -120,6 +120,16 @@ export async function POST(req: NextRequest) {
 
 // ── HTML builder ──
 
+// M2: HTML 이스케이프 — DB의 사용자 질문/코멘트를 이메일 템플릿에 삽입 시 HTML 인젝션 방지
+function escHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;')
+}
+
 function buildReportHtml(p: {
   weekLabel: string
   counts: Record<string, number>
@@ -138,15 +148,15 @@ function buildReportHtml(p: {
     .join('')
 
   const questionRows = topQ.length > 0
-    ? topQ.map(([q, c], i) => `<tr><td style="padding:4px 0;font-size:12px;color:#374151;border-bottom:1px solid #f9fafb;">${i + 1}. ${q}</td><td style="text-align:right;font-size:12px;color:#6b7280;">${c}x</td></tr>`).join('')
+    ? topQ.map(([q, c], i) => `<tr><td style="padding:4px 0;font-size:12px;color:#374151;border-bottom:1px solid #f9fafb;">${i + 1}. ${escHtml(q)}</td><td style="text-align:right;font-size:12px;color:#6b7280;">${c}x</td></tr>`).join('')
     : '<tr><td style="font-size:12px;color:#9ca3af;" colspan="2">No questions this week</td></tr>'
 
   const sectorRows = topS.length > 0
-    ? topS.map(([s, c], i) => `<tr><td style="padding:4px 0;font-size:12px;color:#374151;border-bottom:1px solid #f9fafb;">${i + 1}. ${s}</td><td style="text-align:right;font-size:12px;color:#6b7280;">${c}x</td></tr>`).join('')
+    ? topS.map(([s, c], i) => `<tr><td style="padding:4px 0;font-size:12px;color:#374151;border-bottom:1px solid #f9fafb;">${i + 1}. ${escHtml(s)}</td><td style="text-align:right;font-size:12px;color:#6b7280;">${c}x</td></tr>`).join('')
     : '<tr><td style="font-size:12px;color:#9ca3af;" colspan="2">No compliance checks this week</td></tr>'
 
   const negRows = negItems.length > 0
-    ? negItems.map(n => `<li style="margin-bottom:4px;font-size:12px;color:#374151;"><strong>${n.feature}</strong>: ${n.comment || '(no comment)'}</li>`).join('')
+    ? negItems.map(n => `<li style="margin-bottom:4px;font-size:12px;color:#374151;"><strong>${escHtml(n.feature)}</strong>: ${escHtml(n.comment || '(no comment)')}</li>`).join('')
     : '<li style="font-size:12px;color:#9ca3af;">No negative feedback this week</li>'
 
   // Vercel Cron은 GET 요청을 보냄 → POST 위임

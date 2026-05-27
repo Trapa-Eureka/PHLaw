@@ -6,6 +6,16 @@ import { verifyAdminSessionToken } from '@/lib/adminSession'
 
 const BASE_URL = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ph-law.vercel.app').replace(/\/$/, '')
 
+// M3: HTML 이스케이프 — DB의 법령/판례 제목을 이메일 템플릿에 삽입 시 HTML 인젝션 방지
+function escHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;')
+}
+
 // ── 이메일 HTML 생성 ──────────────────────────────────────────────
 
 function buildEmailHtml(params: {
@@ -21,10 +31,10 @@ function buildEmailHtml(params: {
     <tr>
       <td style="padding:8px 0;border-bottom:1px solid #f3f4f6;">
         <a href="${BASE_URL}/law/${l.id}" style="color:#1d4ed8;text-decoration:none;font-size:13px;font-weight:600;">
-          ${l.title}
+          ${escHtml(l.title)}
         </a>
-        ${l.republic_act_no ? `<span style="margin-left:8px;font-size:11px;color:#6b7280;font-family:monospace;">${l.republic_act_no}</span>` : ''}
-        <br/><span style="font-size:11px;color:#9ca3af;">${l.category.replace(/_/g, ' ').toUpperCase()}</span>
+        ${l.republic_act_no ? `<span style="margin-left:8px;font-size:11px;color:#6b7280;font-family:monospace;">${escHtml(l.republic_act_no)}</span>` : ''}
+        <br/><span style="font-size:11px;color:#9ca3af;">${escHtml(l.category.replace(/_/g, ' ').toUpperCase())}</span>
       </td>
     </tr>`).join('')
 
@@ -32,9 +42,9 @@ function buildEmailHtml(params: {
     <tr>
       <td style="padding:8px 0;border-bottom:1px solid #f3f4f6;">
         <a href="${BASE_URL}/case/${c.id}" style="color:#1d4ed8;text-decoration:none;font-size:13px;font-weight:600;">
-          ${c.title}
+          ${escHtml(c.title)}
         </a>
-        <br/><span style="font-size:11px;color:#9ca3af;font-family:monospace;">${c.gr_no}</span>
+        <br/><span style="font-size:11px;color:#9ca3af;font-family:monospace;">${escHtml(c.gr_no)}</span>
       </td>
     </tr>`).join('')
 
@@ -42,9 +52,9 @@ function buildEmailHtml(params: {
     <tr>
       <td style="padding:8px 0;border-bottom:1px solid #f3f4f6;">
         <a href="${BASE_URL}/issuance/${a.id}" style="color:#1d4ed8;text-decoration:none;font-size:13px;font-weight:600;">
-          ${a.title}
+          ${escHtml(a.title)}
         </a>
-        <br/><span style="font-size:11px;color:#9ca3af;">${a.issuance_type} · ${a.issuing_agency}</span>
+        <br/><span style="font-size:11px;color:#9ca3af;">${escHtml(a.issuance_type)} · ${escHtml(a.issuing_agency)}</span>
       </td>
     </tr>`).join('')
 

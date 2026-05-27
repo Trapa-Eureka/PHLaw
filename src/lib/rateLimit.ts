@@ -13,7 +13,14 @@ export function getClientIp(req: NextRequest): string {
 }
 
 export async function hashIp(ip: string): Promise<string> {
-  const data = new TextEncoder().encode(ip + (process.env.ADMIN_SECRET ?? 'phlaw'))
+  // M6: 하드코딩된 salt 'phlaw' 제거
+  // IP_HASH_SALT 전용 env 우선 → ADMIN_SECRET 폴백
+  // 둘 다 미설정 시 경고 (레인보우 테이블 공격 노출 방지)
+  const salt = process.env.IP_HASH_SALT ?? process.env.ADMIN_SECRET
+  if (!salt) {
+    console.warn('[rateLimit] IP_HASH_SALT / ADMIN_SECRET not set — IP hashing is insecure. Set IP_HASH_SALT in .env')
+  }
+  const data = new TextEncoder().encode(ip + (salt ?? ''))
   const hash = await crypto.subtle.digest('SHA-256', data)
   return Array.from(new Uint8Array(hash)).slice(0, 8)
     .map(b => b.toString(16).padStart(2, '0')).join('')
