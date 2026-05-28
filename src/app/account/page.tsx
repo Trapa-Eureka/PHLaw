@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, FileText, Clock, CheckCircle, XCircle, LogOut, ShieldCheck, AlertTriangle, ChevronRight, Lightbulb, ScrollText } from 'lucide-react'
+import { ArrowLeft, FileText, Clock, CheckCircle, XCircle, LogOut, ShieldCheck, AlertTriangle, ChevronRight, Lightbulb, ScrollText, BookOpen, GraduationCap } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { FORM_TEMPLATES } from '@/data/formTemplates'
@@ -155,6 +155,54 @@ export default async function AccountPage() {
                 {userName.charAt(0).toUpperCase()}
               </span>
             </div>
+          </div>
+        </div>
+
+        {/* Learning Activity 요약 */}
+        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-100 p-5 mb-6">
+          <h3 className="text-sm font-bold text-blue-800 mb-4 flex items-center gap-2">
+            <BookOpen className="w-4 h-4" />
+            Your Learning Activity
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+            <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
+              <p className="text-2xl font-bold text-blue-700">{askHistory.length}</p>
+              <p className="text-xs text-gray-500 mt-0.5">Questions Asked</p>
+            </div>
+            <div className="bg-white rounded-lg p-3 text-center border border-purple-100">
+              <p className="text-2xl font-bold text-purple-700">{contractReviewHistory.length}</p>
+              <p className="text-xs text-gray-500 mt-0.5">Contracts Reviewed</p>
+            </div>
+            <div className="bg-white rounded-lg p-3 text-center border border-emerald-100">
+              <p className="text-2xl font-bold text-emerald-700">{complianceChecks.length}</p>
+              <p className="text-xs text-gray-500 mt-0.5">Compliance Checks</p>
+            </div>
+            <div className="bg-white rounded-lg p-3 text-center border border-amber-100">
+              <p className="text-2xl font-bold text-amber-600">{paymentList.length}</p>
+              <p className="text-xs text-gray-500 mt-0.5">Forms Purchased</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/learn"
+              className="inline-flex items-center gap-1.5 text-xs bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg font-medium transition-colors"
+            >
+              <BookOpen className="w-3 h-3" />
+              Legal Literacy Guides
+            </Link>
+            <Link
+              href="/dictionary"
+              className="inline-flex items-center gap-1.5 text-xs bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg font-medium transition-colors"
+            >
+              📖 Legal Dictionary
+            </Link>
+            <Link
+              href="/bar"
+              className="inline-flex items-center gap-1.5 text-xs bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg font-medium transition-colors"
+            >
+              <GraduationCap className="w-3 h-3" />
+              Bar Exam Practice
+            </Link>
           </div>
         </div>
 

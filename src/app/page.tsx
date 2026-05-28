@@ -241,6 +241,32 @@ function HomeContent() {
           />
         </div>
 
+        {/* 검색 전: Guided Reading Path strip */}
+        {!searched && !compareA && (
+          <div className="mt-5 mb-1">
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2.5 text-center">
+              New to Philippine Law? Start here
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                { emoji: '⚖️', label: 'Read a Court Decision', href: '/learn/court-decision' },
+                { emoji: '📜', label: 'Read a Philippine Law',  href: '/learn/philippine-law' },
+                { emoji: '📝', label: 'Read a Contract',        href: '/learn/contract' },
+                { emoji: '🧾', label: 'Read a BIR Regulation',  href: '/learn/bir-regulation' },
+              ].map(g => (
+                <Link
+                  key={g.href}
+                  href={g.href}
+                  className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs text-gray-600 hover:border-blue-300 hover:text-blue-700 hover:shadow-sm transition-all"
+                >
+                  <span>{g.emoji}</span>
+                  <span className="font-medium leading-tight">{g.label}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* 검색 전: 퀵버튼 + 업데이트 피드 */}
         {!searched && (
           <div className="flex flex-col lg:flex-row gap-6 mt-8">
@@ -329,8 +355,65 @@ function HomeContent() {
                       Beta
                     </span>
                   </Link>
+                  <Link
+                    href="/dictionary"
+                    className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all group"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">
+                        📖 Legal Dictionary
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        Plain-English definitions of 60+ Philippine legal terms
+                      </p>
+                    </div>
+                    <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-medium shrink-0">
+                      Free
+                    </span>
+                  </Link>
                 </div>
               </div>
+
+              {/* Legal Literacy */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
+                  Legal Literacy
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { emoji: '⚖️', label: 'How to Read a Court Decision', href: '/learn/court-decision', color: 'hover:border-blue-300' },
+                    { emoji: '📜', label: 'How to Read a Philippine Law',  href: '/learn/philippine-law', color: 'hover:border-indigo-300' },
+                    { emoji: '📝', label: 'How to Read a Contract',        href: '/learn/contract',       color: 'hover:border-emerald-300' },
+                    { emoji: '🧾', label: 'How to Read a BIR Regulation',  href: '/learn/bir-regulation', color: 'hover:border-amber-300' },
+                  ].map(g => (
+                    <Link
+                      key={g.href}
+                      href={g.href}
+                      className={`p-3 border border-gray-200 rounded-lg bg-white ${g.color} hover:shadow-sm transition-all`}
+                    >
+                      <p className="text-base mb-1">{g.emoji}</p>
+                      <p className="text-xs font-semibold text-gray-700 leading-snug">{g.label}</p>
+                    </Link>
+                  ))}
+                </div>
+                <Link
+                  href="/learn"
+                  className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-white hover:border-blue-300 hover:shadow-sm transition-all group mt-2"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">
+                      📚 All Reading Guides
+                    </p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      Learn to read PH legal documents step by step
+                    </p>
+                  </div>
+                  <span className="text-xs text-blue-500 font-medium shrink-0">
+                    View all →
+                  </span>
+                </Link>
+              </div>
+
               {/* Lawyer Directory */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
