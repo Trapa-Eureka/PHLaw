@@ -64,6 +64,10 @@ export async function GET(request: NextRequest) {
   if (!query || query.length < 2) {
     return NextResponse.json({ error: 'Query must be at least 2 characters' }, { status: 400 })
   }
+  // DB 과부하 방지: 비정상적으로 긴 쿼리 차단 (ilike × 4 필터 스트레스 방지)
+  if (query.length > 500) {
+    return NextResponse.json({ error: 'Query too long (max 500 characters)' }, { status: 400 })
+  }
 
   const supabase = createServiceClient()
 

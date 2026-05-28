@@ -7,6 +7,7 @@ import {
   CreditCard,
   Users,
   BarChart3,
+  Shield,
   LogOut,
   Scale,
 } from 'lucide-react'
@@ -16,6 +17,7 @@ const NAV = [
   { label: 'Payments',  href: '/admin/payments',   icon: CreditCard },
   { label: 'Lawyers',   href: '/admin/lawyers',    icon: Users },
   { label: 'Analytics', href: '/admin/analytics',  icon: BarChart3 },
+  { label: 'Security',  href: '/admin/security',   icon: Shield },
 ]
 
 export default function AdminSidebar() {

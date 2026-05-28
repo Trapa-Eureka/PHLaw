@@ -1,8 +1,14 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'trending', limitAnon: 20, limitLoggedIn: 40, windowHours: 1 }
 
 // 최근 7일 인기 검색어 TOP 10
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const rl = await checkRateLimit(req, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
+
   try {
     const supabase = createServiceClient()
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
@@ -27,6 +33,7 @@ export async function GET() {
       .slice(0, 10)
       .map(([query, count]) => ({ query, count }))
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ trending })
   } catch (err) {
     console.error('[/api/trending]', err)

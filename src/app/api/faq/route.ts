@@ -1,11 +1,17 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
 
 export const revalidate = 3600 // 1시간 캐시
 
+const RATE_CFG: RateLimitConfig = { endpoint: 'faq', limitAnon: 20, limitLoggedIn: 40, windowHours: 1 }
+
 type AskRow = { question: string; answer: string; citations: unknown }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const rl = await checkRateLimit(req, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
+
   try {
     const supabase = createServiceClient()
 
@@ -40,6 +46,7 @@ export async function GET() {
         count,
       }))
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ faqs })
   } catch (err) {
     console.error('[/api/faq]', err)

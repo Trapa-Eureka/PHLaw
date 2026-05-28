@@ -21,6 +21,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Select at least one practice area.' }, { status: 400 })
     }
 
+    // 필드 길이 제한 — DB 대용량 삽입 방지
+    const FIELD_MAX: Record<string, number> = {
+      name: 120, email: 200, city: 80, phone: 30,
+      office_name: 150, address: 300, bio: 2000,
+      law_school: 150, roll_number: 20, ibp_chapter: 100,
+      website_url: 500, linkedin_url: 500, region: 100,
+    }
+    for (const [field, max] of Object.entries(FIELD_MAX)) {
+      const val = body[field]
+      if (val && typeof val === 'string' && val.trim().length > max) {
+        return NextResponse.json({ error: `${field} is too long (max ${max} characters).` }, { status: 400 })
+      }
+    }
+    if (specializations.length > 20) {
+      return NextResponse.json({ error: 'Too many specializations (max 20).' }, { status: 400 })
+    }
+
     const supabase = createServiceClient()
 
     // Check free spots

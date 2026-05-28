@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+
+const RATE_CFG: RateLimitConfig = { endpoint: 'compare_related', limitAnon: 30, limitLoggedIn: 60, windowHours: 1 }
 
 export async function GET(req: NextRequest) {
+  const rl = await checkRateLimit(req, RATE_CFG)
+  if (!rl.allowed) return rateLimitResponse(rl)
+
   const ref = req.nextUrl.searchParams.get('ref')
-  if (!ref) {
+  if (!ref || ref.length > 100) {
     return NextResponse.json({ pairs: [] })
   }
 
@@ -49,5 +55,6 @@ export async function GET(req: NextRequest) {
     unique.push(r)
   }
 
+  await recordRateLimit(RATE_CFG, rl)
   return NextResponse.json({ pairs: unique.slice(0, 5) })
 }

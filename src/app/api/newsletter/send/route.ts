@@ -148,7 +148,7 @@ export async function POST(req: NextRequest) {
   // 인증: admin_session 쿠키 (대시보드) / x-admin-secret 헤더 (curl) / CRON_SECRET (Vercel Cron)
   const cookieStore   = await cookies()
   const sessionCookie = cookieStore.get('admin_session')?.value
-  const adminSecret   = req.headers.get('x-admin-secret') ?? req.nextUrl.searchParams.get('secret')
+  const adminSecret   = req.headers.get('x-admin-secret')  // URL 파라미터 허용 제거 — 서버 로그/프록시 로그 노출 방지
   const cronAuth      = req.headers.get('authorization')
   const cronSecret    = process.env.CRON_SECRET   // undefined 일 때 'Bearer undefined' 우회 방지
   const validSession  = verifyAdminSessionToken(sessionCookie, process.env.ADMIN_SECRET)

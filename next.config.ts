@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy',     value: 'camera=(), microphone=(), geolocation=(), payment=()' },
           // DNS 프리패치 허용 (성능)
           { key: 'X-DNS-Prefetch-Control', value: 'on' },
+          // HSTS: 브라우저가 HTTPS-only 정책을 2년간 캐시 (프로토콜 다운그레이드 방지)
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
           // CSP: Next.js 인라인 스크립트 + Tailwind 인라인 스타일 + Google AdSense 허용
           // unsafe-inline/unsafe-eval: Next.js App Router 하이드레이션에 필요
           {

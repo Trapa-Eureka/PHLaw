@@ -13,6 +13,38 @@ const LIMIT_LOGGEDIN = 3   // 회원:   3회/일
 const MAX_CHARS  = 15_000   // ~4k tokens — keep cost low
 const MAX_BYTES  = 10 * 1024 * 1024   // 10 MB (이미지 지원으로 확대)
 
+// ZIP 폭탄 방어: 압축 해제 후 총 크기 및 파일 수 상한
+const ZIP_MAX_UNCOMPRESSED = 50 * 1024 * 1024   // 50 MB
+const ZIP_MAX_FILES        = 200
+
+/**
+ * ZIP 계열 파일(ODT, PPTX, EPUB, HWPX, Pages) 로드 전 안전 검사.
+ * JSZip의 중앙 디렉토리(Central Directory)를 읽어 압축 해제 크기를 확인.
+ * 실제 압축 해제(decompression)는 이 함수에서 발생하지 않으므로 ZIP 폭탄 안전.
+ */
+async function safeLoadZip(buffer: Buffer): Promise<import('jszip')> {
+  const JSZip = (await import('jszip')).default
+  const zip = await JSZip.loadAsync(buffer)
+
+  const files = Object.values(zip.files).filter(f => !f.dir)
+  if (files.length > ZIP_MAX_FILES) {
+    throw new Error(`Archive contains too many files (${files.length}). Maximum allowed: ${ZIP_MAX_FILES}.`)
+  }
+
+  let totalUncompressed = 0
+  for (const file of files) {
+    // JSZip이 중앙 디렉토리에서 읽은 미압축 크기 (실제 압축 해제 전)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const uncompressedSize: number = (file as any)._data?.uncompressedSize ?? 0
+    totalUncompressed += uncompressedSize
+    if (totalUncompressed > ZIP_MAX_UNCOMPRESSED) {
+      throw new Error(`Archive uncompressed content exceeds ${ZIP_MAX_UNCOMPRESSED / 1024 / 1024}MB limit. Possible ZIP bomb detected.`)
+    }
+  }
+
+  return zip
+}
+
 export interface RiskItem {
   severity:       'high' | 'medium' | 'low'
   clause:         string   // short excerpt from the contract
@@ -192,8 +224,7 @@ async function extractText(buffer: Buffer, mimeType: string, filename: string): 
 
   // ── ODT (OpenDocument — ZIP-based) ──
   if (mimeType === 'application/vnd.oasis.opendocument.text' || ext === 'odt') {
-    const JSZip = (await import('jszip')).default
-    const zip = await JSZip.loadAsync(buffer)
+    const zip = await safeLoadZip(buffer)
     const contentXml = await zip.file('content.xml')?.async('string')
     if (!contentXml) return ''
     return stripHtmlTags(contentXml)
@@ -251,8 +282,7 @@ async function extractText(buffer: Buffer, mimeType: string, filename: string): 
     mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' ||
     ext === 'pptx'
   ) {
-    const JSZip = (await import('jszip')).default
-    const zip = await JSZip.loadAsync(buffer)
+    const zip = await safeLoadZip(buffer)
     const texts: string[] = []
     const slideFiles = Object.keys(zip.files)
       .filter(p => /^ppt\/slides\/slide\d+\.xml$/.test(p))
@@ -301,8 +331,7 @@ async function extractText(buffer: Buffer, mimeType: string, filename: string): 
 
   // ── EPUB (ZIP-based eBook) ──
   if (mimeType === 'application/epub+zip' || ext === 'epub') {
-    const JSZip = (await import('jszip')).default
-    const zip = await JSZip.loadAsync(buffer)
+    const zip = await safeLoadZip(buffer)
     const texts: string[] = []
     const htmlFiles = Object.keys(zip.files)
       .filter(p => /\.(xhtml|html|htm)$/i.test(p))
@@ -317,8 +346,7 @@ async function extractText(buffer: Buffer, mimeType: string, filename: string): 
 
   // ── HWPX (Korean WP — ZIP/XML-based) ──
   if (ext === 'hwpx') {
-    const JSZip = (await import('jszip')).default
-    const zip = await JSZip.loadAsync(buffer)
+    const zip = await safeLoadZip(buffer)
     const texts: string[] = []
     const sectionFiles = Object.keys(zip.files)
       .filter(p => /Contents\/section\d*\.xml$/i.test(p) || p.includes('section') && p.endsWith('.xml'))
@@ -358,8 +386,7 @@ async function extractText(buffer: Buffer, mimeType: string, filename: string): 
   // ── Apple Pages (ZIP-based, best-effort) ──
   if (ext === 'pages') {
     try {
-      const JSZip = (await import('jszip')).default
-      const zip = await JSZip.loadAsync(buffer)
+      const zip = await safeLoadZip(buffer)
       const texts: string[] = []
       // Modern .pages: look for Index/Document.iwa (protobuf) — hard to parse
       // Try preview.pdf if available

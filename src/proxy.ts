@@ -83,6 +83,14 @@ const BAD_BOTS = [
 
 type DetectResult = { blocked: true; type: string; rule: string } | { blocked: false }
 
+// 공격 유형 → 심각도 분류
+function classifySeverity(attackType: string): 'critical' | 'high' | 'medium' | 'low' {
+  if (attackType === 'sql_injection' || attackType === 'xss') return 'critical'
+  if (attackType === 'path_traversal')                        return 'high'
+  if (attackType === 'path_scan')                             return 'medium'
+  return 'low' // bad_bot, 기타
+}
+
 function detectAttack(pathname: string, search: string, userAgent: string): DetectResult {
   const fullPath = pathname.toLowerCase()
   // H4: 잘못된 URL 인코딩(%zz 등) → URIError → 미들웨어 전체 크래시 방지
@@ -201,15 +209,25 @@ export async function proxy(request: NextRequest) {
 
   if (detect.blocked) {
     // 공격 감지 → 로그 기록 후 404 반환
-    logSecurity({
+    const secPayload: Record<string, string | null> = {
       ip,
       country,
       city,
-      path:        pathname + search,
-      user_agent:  userAgent,
-      attack_type: detect.type,
+      region,
+      path:         pathname + search,
+      method:       request.method,
+      user_agent:   userAgent,
+      attack_type:  detect.type,
       matched_rule: detect.rule,
-    }).catch(() => {})
+      severity:     classifySeverity(detect.type),
+    }
+
+    // Vercel geo 헤더가 없는 환경(로컬/자체 서버)에서도 지오 정보 보완
+    if (!country && ip !== 'unknown' && ip !== '::1' && ip !== '127.0.0.1') {
+      resolveGeoAndLogSecurity(ip, secPayload).catch(() => {})
+    } else {
+      logSecurity(secPayload).catch(() => {})
+    }
 
     return NextResponse.rewrite(new URL('/not-found', request.url), { status: 404 })
   }
@@ -246,7 +264,7 @@ async function logVisit(data: Record<string, string | null>) {
   await supabaseInsert('visitor_logs', data)
 }
 
-async function resolveGeoAndLog(ip: string, payload: Record<string, string | null>) {
+async function resolveGeo(ip: string): Promise<GeoInfo> {
   try {
     const res = await fetch(
       `http://ip-api.com/json/${ip}?fields=countryCode,city,regionName`,
@@ -254,12 +272,30 @@ async function resolveGeoAndLog(ip: string, payload: Record<string, string | nul
     )
     if (res.ok) {
       const geo = await res.json()
-      payload.country = geo.countryCode ?? null
-      payload.city    = geo.city        ?? null
-      payload.region  = geo.regionName  ?? null
+      return {
+        country: geo.countryCode ?? null,
+        city:    geo.city        ?? null,
+        region:  geo.regionName  ?? null,
+      }
     }
-  } catch { /* geo 실패 시 나머지 데이터만 저장 */ }
+  } catch { /* geo 실패 시 빈 객체 반환 */ }
+  return {}
+}
+
+async function resolveGeoAndLog(ip: string, payload: Record<string, string | null>) {
+  const geo = await resolveGeo(ip)
+  payload.country = geo.country ?? null
+  payload.city    = geo.city    ?? null
+  payload.region  = geo.region  ?? null
   await logVisit(payload)
+}
+
+async function resolveGeoAndLogSecurity(ip: string, payload: Record<string, string | null>) {
+  const geo = await resolveGeo(ip)
+  payload.country = geo.country ?? null
+  payload.city    = geo.city    ?? null
+  payload.region  = geo.region  ?? null
+  await logSecurity(payload)
 }
 
 async function supabaseInsert(table: string, data: Record<string, string | null>) {
