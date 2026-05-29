@@ -304,7 +304,7 @@ function HomeContent() {
               {/* Ask AI */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
-                  AI Legal Assistant
+                  Legal Assistant
                 </p>
                 <div className="flex flex-col gap-2">
                   <Link
@@ -313,7 +313,7 @@ function HomeContent() {
                   >
                     <div>
                       <p className="text-sm font-semibold text-gray-700 group-hover:text-amber-700 transition-colors">
-                        💡 Ask AI
+                        💡 Ask
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">
                         Ask questions about Philippine law in plain English

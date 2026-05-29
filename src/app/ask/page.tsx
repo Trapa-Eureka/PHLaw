@@ -196,7 +196,7 @@ export default function AskPage() {
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-2">
             <Lightbulb className="w-6 h-6 text-amber-500" />
-            <h2 className="text-2xl font-bold text-gray-900">Ask AI</h2>
+            <h2 className="text-2xl font-bold text-gray-900">Ask</h2>
             <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium">
               Beta
             </span>

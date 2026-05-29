@@ -15,9 +15,23 @@ import {
   ShieldAlert,
   Download,
   LogIn,
+  BookOpen,
+  BookMarked,
+  HelpCircle,
+  Award,
+  ChevronDown,
+  ChevronUp,
+  Trophy,
+  Target,
 } from "lucide-react";
 import type { ReviewResult, RiskItem } from "@/app/api/contract-review/route";
+import type { EnrichResult, ReadingGuideItem, GlossaryItem } from "@/app/api/contract-review/enrich/route";
+import type { QuizQuestion } from "@/app/api/contract-review/quiz/route";
 import AiFeedback from "@/components/AiFeedback";
+
+// Suppress unused import warnings for type-only imports
+type _ReadingGuideItem = ReadingGuideItem;
+type _GlossaryItem = GlossaryItem;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -143,7 +157,7 @@ async function downloadPDF(result: ReviewResult, filename: string) {
   doc.setFillColor(37, 99, 235)
   doc.rect(0, 0, PAGE_W, 14, "F")
   F('bold'); doc.setFontSize(10); doc.setTextColor(255,255,255)
-  doc.text("PH-Law · AI Contract Review Report", MARGIN, 9.5)
+  doc.text("PH-Law · Document Review Report", MARGIN, 9.5)
   F('normal'); doc.setFontSize(8)
   doc.text(new Date().toLocaleDateString("en-PH",{year:"numeric",month:"long",day:"numeric"}), PAGE_W-MARGIN, 9.5, {align:"right"})
   y = 22
@@ -199,7 +213,7 @@ async function downloadPDF(result: ReviewResult, filename: string) {
   // 카드 높이 사전 계산 (렌더링과 동일한 폰트/너비 사용)
   function calcCardH(item: RiskItem): number {
     F('normal'); doc.setFontSize(8.5)
-    const cN = (doc.splitTextToSize(`\u201C${item.clause}\u201D`, TXT_W) as string[]).length
+    const cN = (doc.splitTextToSize(`“${item.clause}”`, TXT_W) as string[]).length
     const iN = (doc.splitTextToSize(item.issue,               TXT_W) as string[]).length
     const rN = (doc.splitTextToSize(item.recommendation,      TXT_W) as string[]).length
     return 11 + 3 + cN*LINE_H + 5   // header + clause gap + clause
@@ -265,7 +279,7 @@ async function downloadPDF(result: ReviewResult, filename: string) {
       // ── Clause (blockquote: 왼쪽 수직선 + 이탤릭) ──
       y += 3   // Issue #/배지 영역과 인용문구 사이 여백
       F('normal'); doc.setFontSize(8.5)
-      const clauseLines = doc.splitTextToSize(`\u201C${item.clause}\u201D`, TXT_W) as string[]
+      const clauseLines = doc.splitTextToSize(`“${item.clause}”`, TXT_W) as string[]
       // 수직선: 8.5pt 폰트의 시각적 상단(baseline - cap height ≈ 2.5mm)에 맞춤
       doc.setDrawColor(209,213,219)
       doc.setLineWidth(1.2)
@@ -333,7 +347,7 @@ async function downloadPDF(result: ReviewResult, filename: string) {
   }
 
   const safeName = filename.replace(/\.[^.]+$/,'').replace(/[^a-z0-9_-]/gi,'_').slice(0,40)
-  doc.save(`ph-law-contract-review_${safeName}.pdf`)
+  doc.save(`ph-law-document-review_${safeName}.pdf`)
 }
 
 // ─── Main page ────────────────────────────────────────────────────────────────
@@ -351,6 +365,21 @@ export default function ContractReviewPage() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
   const [quotaLoading, setQuotaLoading] = useState(true);
+
+  // Stage 2 — enrichment
+  const [extractedText, setExtractedText]   = useState('');
+  const [enrichResult,  setEnrichResult]    = useState<EnrichResult | null>(null);
+  const [enrichLoading, setEnrichLoading]   = useState(false);
+  const [enrichError,   setEnrichError]     = useState(false);
+  const [keyChecked,    setKeyChecked]      = useState<boolean[]>([]);
+  const [glossaryOpen,  setGlossaryOpen]    = useState(false);
+  // Stage 3 — quiz
+  const [quizQuestions, setQuizQuestions]   = useState<QuizQuestion[]>([]);
+  const [quizLoading,   setQuizLoading]     = useState(false);
+  const [quizStarted,   setQuizStarted]     = useState(false);
+  const [quizAnswers,   setQuizAnswers]     = useState<(number | null)[]>([]);
+  const [quizSubmitted, setQuizSubmitted]   = useState(false);
+  const [recordSaved,   setRecordSaved]     = useState(false);
 
   useEffect(() => {
     // M16: AbortController — 언마운트 후 setState 호출 방지
@@ -432,11 +461,16 @@ export default function ContractReviewPage() {
       } else if (!res.ok) {
         setError(json.error ?? "Analysis failed. Please try again.");
       } else {
-        setResult(json as ReviewResult);
-        setResultRefId(json.savedId ?? null);
-        setRemaining(json.remaining ?? null);
-        setLimit(json.limit ?? 1);
-        setIsLoggedIn(json.isLoggedIn ?? false);
+        setResult(json as ReviewResult)
+        setResultRefId(json.savedId ?? null)
+        setRemaining(json.remaining ?? null)
+        setLimit(json.limit ?? 1)
+        setIsLoggedIn(json.isLoggedIn ?? false)
+        // Stage 2 — auto-trigger enrichment
+        if (json.extractedText) {
+          setExtractedText(json.extractedText)
+          handleEnrich(json.extractedText, json.docType ?? 'Official Document')
+        }
       }
     } catch {
       setError("Network error. Please try again.");
@@ -450,7 +484,90 @@ export default function ContractReviewPage() {
     setResult(null);
     setError("");
     setLimitReached(false);
+    setExtractedText('');
+    setEnrichResult(null);
+    setEnrichLoading(false);
+    setEnrichError(false);
+    setKeyChecked([]);
+    setGlossaryOpen(false);
+    setQuizQuestions([]);
+    setQuizLoading(false);
+    setQuizStarted(false);
+    setQuizAnswers([]);
+    setQuizSubmitted(false);
+    setRecordSaved(false);
     if (inputRef.current) inputRef.current.value = "";
+  }
+
+  // ── Stage 2: Enrich (auto-triggered after main analysis) ──────────────────
+  async function handleEnrich(text: string, docType: string) {
+    if (!text || text.length < 50) return
+    setEnrichLoading(true)
+    setEnrichError(false)
+    try {
+      const res  = await fetch('/api/contract-review/enrich', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ text, docType }),
+      })
+      if (!res.ok) { setEnrichError(true); return }
+      const data = await res.json() as EnrichResult
+      setEnrichResult(data)
+      setKeyChecked(new Array(data.keyQuestions?.length ?? 0).fill(false))
+    } catch {
+      setEnrichError(true)
+    } finally {
+      setEnrichLoading(false)
+    }
+  }
+
+  // ── Stage 3: Quiz (user-triggered) ────────────────────────────────────────
+  async function handleGenerateQuiz() {
+    if (!extractedText) return
+    setQuizLoading(true)
+    setQuizStarted(true)
+    try {
+      const res  = await fetch('/api/contract-review/quiz', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ text: extractedText, docType: enrichResult?.docType ?? 'document' }),
+      })
+      const data = await res.json() as { quiz: QuizQuestion[] }
+      setQuizQuestions(data.quiz ?? [])
+      setQuizAnswers(new Array((data.quiz ?? []).length).fill(null))
+    } catch {
+      setQuizStarted(false)
+    } finally {
+      setQuizLoading(false)
+    }
+  }
+
+  async function handleSubmitQuiz() {
+    setQuizSubmitted(true)
+    const score      = quizAnswers.filter((a, i) => a === quizQuestions[i]?.correctIndex).length
+    const weakTopics = quizQuestions
+      .filter((_, i) => quizAnswers[i] !== quizQuestions[i]?.correctIndex)
+      .map(q => q.question.slice(0, 60))
+
+    if (isLoggedIn) {
+      try {
+        await fetch('/api/learning-record', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({
+            doc_filename:          file?.name,
+            doc_type:              enrichResult?.docType,
+            overall_risk:          result?.overallRisk,
+            quiz_score:            score,
+            quiz_total:            quizQuestions.length,
+            key_questions_total:   keyChecked.length,
+            key_questions_checked: keyChecked.filter(Boolean).length,
+            weak_topics:           weakTopics,
+          }),
+        })
+        setRecordSaved(true)
+      } catch { /* silent fail */ }
+    }
   }
 
   const highCount =
@@ -489,16 +606,14 @@ export default function ContractReviewPage() {
           <div className="flex items-center gap-2 mb-1">
             <ShieldAlert className="w-5 h-5 text-blue-600" />
             <h2 className="text-2xl font-bold text-gray-900">
-              AI Contract Review
+              Document Review
             </h2>
             <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-medium">
               Beta
             </span>
           </div>
           <p className="text-sm text-gray-500">
-            Upload a Philippine contract (lease, employment, service agreement,
-            etc.) and get an AI-powered review identifying risky or unfair
-            clauses under Philippine law.
+            Upload any official document — contracts, business plans, government permits, BIR regulations, legal filings, and more — and get an AI-powered analysis identifying risks and key issues under Philippine law.
           </p>
         </div>
 
@@ -525,7 +640,7 @@ export default function ContractReviewPage() {
             </div>
             <p className="text-xs text-blue-700 mb-4 leading-relaxed">
               {isLoggedIn
-                ? "Your daily allowance resets at midnight. Come back tomorrow to review more contracts."
+                ? "Your daily allowance resets at midnight. Come back tomorrow to review more documents."
                 : `Sign up for free to get ${3} reviews per day — 3× the guest limit.`}
             </p>
             {!isLoggedIn && (
@@ -595,7 +710,7 @@ export default function ContractReviewPage() {
                   className={`w-10 h-10 mb-3 ${dragging ? "text-blue-500" : "text-gray-300"}`}
                 />
                 <p className="text-sm font-semibold text-gray-700 mb-1">
-                  Drop your contract here, or{" "}
+                  Drop your document here, or{" "}
                   <span className="text-blue-600">click to browse</span>
                 </p>
                 <p className="text-xs text-gray-400">
@@ -672,12 +787,12 @@ export default function ContractReviewPage() {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Analyzing contract… (this may take 15–30 seconds)
+                Analyzing document… (this may take 15–30 seconds)
               </>
             ) : (
               <>
                 <ShieldAlert className="w-4 h-4" />
-                Analyze Contract
+                Analyze Document
               </>
             )}
           </button>
@@ -737,7 +852,7 @@ export default function ContractReviewPage() {
 
             {/* Download button */}
             <button
-              onClick={() => downloadPDF(result, file?.name ?? "contract")}
+              onClick={() => downloadPDF(result, file?.name ?? "document")}
               className="w-full py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors flex items-center justify-center gap-2"
             >
               <Download className="w-4 h-4 text-gray-500" />
@@ -768,10 +883,234 @@ export default function ContractReviewPage() {
               <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl px-5 py-4">
                 <CheckCircle className="w-5 h-5 text-green-600 shrink-0" />
                 <p className="text-sm text-green-800">
-                  No major risk items were identified. The contract appears
+                  No major risk items were identified. The document appears
                   generally balanced. Always have a licensed attorney review
                   before signing.
                 </p>
+              </div>
+            )}
+
+            {/* ── Stage 2: Loading enrichment ── */}
+            {enrichLoading && (
+              <div className="bg-white rounded-xl border border-gray-200 p-5 flex items-center gap-3">
+                <Loader2 className="w-4 h-4 text-blue-500 animate-spin shrink-0" />
+                <div>
+                  <p className="text-sm font-semibold text-gray-700">Generating insights…</p>
+                  <p className="text-xs text-gray-400 mt-0.5">Reading guide · Glossary · Key questions</p>
+                </div>
+              </div>
+            )}
+
+            {/* ── Stage 2: Enrichment error ── */}
+            {enrichError && !enrichLoading && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                <p className="text-xs text-amber-700">Could not load additional insights. Try refreshing.</p>
+              </div>
+            )}
+
+            {/* ── Stage 2 Results ── */}
+            {enrichResult && !enrichLoading && (
+              <div className="space-y-4">
+
+                {/* Reading Guide */}
+                {enrichResult.readingGuide.length > 0 && (
+                  <div className="bg-white rounded-xl border border-gray-200 p-5">
+                    <h3 className="text-sm font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-blue-500" />
+                      Where to Start Reading
+                    </h3>
+                    <ol className="space-y-2.5">
+                      {enrichResult.readingGuide.map(g => (
+                        <li key={g.order} className="flex items-start gap-3">
+                          <span className="shrink-0 w-5 h-5 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center mt-0.5">
+                            {g.order}
+                          </span>
+                          <div>
+                            <p className="text-sm font-semibold text-gray-800">{g.section}</p>
+                            <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{g.why}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {/* Key Questions */}
+                {enrichResult.keyQuestions.length > 0 && (
+                  <div className="bg-white rounded-xl border border-gray-200 p-5">
+                    <h3 className="text-sm font-semibold text-gray-800 mb-1 flex items-center gap-2">
+                      <HelpCircle className="w-4 h-4 text-purple-500" />
+                      Questions You Must Address
+                    </h3>
+                    <p className="text-xs text-gray-400 mb-3">Check each item once you&apos;ve verified it</p>
+                    <ul className="space-y-2">
+                      {enrichResult.keyQuestions.map((q, i) => (
+                        <li key={i} className="flex items-start gap-3">
+                          <button
+                            onClick={() => setKeyChecked(prev => { const next = [...prev]; next[i] = !next[i]; return next })}
+                            className={`mt-0.5 shrink-0 w-4 h-4 rounded border-2 flex items-center justify-center transition-colors ${
+                              keyChecked[i]
+                                ? 'bg-green-500 border-green-500 text-white'
+                                : 'border-gray-300 hover:border-green-400'
+                            }`}
+                          >
+                            {keyChecked[i] && <CheckCircle className="w-2.5 h-2.5" />}
+                          </button>
+                          <p className={`text-sm leading-relaxed transition-colors ${keyChecked[i] ? 'text-gray-400 line-through' : 'text-gray-700'}`}>
+                            {q}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                    {keyChecked.length > 0 && (
+                      <p className="text-xs text-gray-400 mt-3">
+                        {keyChecked.filter(Boolean).length} / {keyChecked.length} verified
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Glossary */}
+                {enrichResult.glossary.length > 0 && (
+                  <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                    <button
+                      onClick={() => setGlossaryOpen(o => !o)}
+                      className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-50 transition-colors"
+                    >
+                      <span className="text-sm font-semibold text-gray-800 flex items-center gap-2">
+                        <BookMarked className="w-4 h-4 text-indigo-500" />
+                        Terms Explained
+                        <span className="text-xs font-normal text-gray-400">({enrichResult.glossary.length} terms)</span>
+                      </span>
+                      {glossaryOpen
+                        ? <ChevronUp   className="w-4 h-4 text-gray-400" />
+                        : <ChevronDown className="w-4 h-4 text-gray-400" />
+                      }
+                    </button>
+                    {glossaryOpen && (
+                      <div className="border-t border-gray-100 divide-y divide-gray-100">
+                        {enrichResult.glossary.map(g => (
+                          <div key={g.term} className="px-5 py-3">
+                            <p className="text-sm font-semibold text-gray-800">{g.term}</p>
+                            <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{g.definition}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Quiz section */}
+                {extractedText && !quizStarted && (
+                  <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl border border-indigo-200 p-5">
+                    <div className="flex items-center gap-3 mb-3">
+                      <Target className="w-5 h-5 text-indigo-600 shrink-0" />
+                      <div>
+                        <p className="text-sm font-semibold text-indigo-800">Test Your Understanding</p>
+                        <p className="text-xs text-indigo-600 mt-0.5">5 questions based on this document&apos;s actual content</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={handleGenerateQuiz}
+                      disabled={quizLoading}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-60 transition-colors"
+                    >
+                      {quizLoading
+                        ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Generating quiz…</>
+                        : <><Award className="w-3.5 h-3.5" /> Take the Quiz</>
+                      }
+                    </button>
+                    {!isLoggedIn && (
+                      <p className="text-xs text-indigo-500 mt-2">💡 Sign in to save your quiz results &amp; learning history</p>
+                    )}
+                  </div>
+                )}
+
+                {/* Quiz questions */}
+                {quizStarted && quizQuestions.length > 0 && (
+                  <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-5">
+                    <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
+                      <Award className="w-4 h-4 text-indigo-500" />
+                      Document Comprehension Quiz
+                    </h3>
+
+                    {quizQuestions.map((q, qi) => {
+                      const isCorrect  = quizSubmitted && quizAnswers[qi] === q.correctIndex
+                      const isWrong    = quizSubmitted && quizAnswers[qi] !== null && quizAnswers[qi] !== q.correctIndex
+                      return (
+                        <div key={qi} className={`rounded-lg border p-4 ${quizSubmitted ? (isCorrect ? 'border-green-200 bg-green-50' : isWrong ? 'border-red-200 bg-red-50' : 'border-gray-200') : 'border-gray-200'}`}>
+                          <p className="text-sm font-semibold text-gray-800 mb-3">
+                            <span className="text-gray-400 mr-1">{qi + 1}.</span> {q.question}
+                          </p>
+                          <div className="space-y-2">
+                            {q.options.map((opt, oi) => {
+                              const selected  = quizAnswers[qi] === oi
+                              const isAns     = quizSubmitted && oi === q.correctIndex
+                              const isWrongSel = quizSubmitted && selected && oi !== q.correctIndex
+                              return (
+                                <button
+                                  key={oi}
+                                  disabled={quizSubmitted}
+                                  onClick={() => setQuizAnswers(prev => { const n = [...prev]; n[qi] = oi; return n })}
+                                  className={`w-full text-left text-xs px-3 py-2 rounded-lg border transition-colors ${
+                                    isAns       ? 'border-green-400 bg-green-100 text-green-800 font-semibold' :
+                                    isWrongSel  ? 'border-red-400 bg-red-100 text-red-700' :
+                                    selected    ? 'border-blue-400 bg-blue-50 text-blue-800' :
+                                    'border-gray-200 hover:border-blue-300 hover:bg-blue-50 text-gray-700'
+                                  }`}
+                                >
+                                  <span className="font-semibold mr-2">{['A','B','C','D'][oi]}.</span>{opt}
+                                </button>
+                              )
+                            })}
+                          </div>
+                          {quizSubmitted && (
+                            <div className={`mt-3 text-xs rounded px-3 py-2 ${isCorrect ? 'bg-green-100 text-green-700' : 'bg-amber-50 text-amber-700'}`}>
+                              <span className="font-semibold mr-1">{isCorrect ? '✓ Correct.' : '✗ Incorrect.'}</span>
+                              {q.explanation}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+
+                    {!quizSubmitted && (
+                      <button
+                        onClick={handleSubmitQuiz}
+                        disabled={quizAnswers.some(a => a === null)}
+                        className="w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      >
+                        Submit Quiz ({quizAnswers.filter(a => a !== null).length}/{quizQuestions.length} answered)
+                      </button>
+                    )}
+
+                    {quizSubmitted && (
+                      <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-center">
+                        <Trophy className="w-8 h-8 text-indigo-500 mx-auto mb-2" />
+                        <p className="text-lg font-bold text-indigo-800">
+                          {quizAnswers.filter((a, i) => a === quizQuestions[i]?.correctIndex).length} / {quizQuestions.length} Correct
+                        </p>
+                        <p className="text-xs text-indigo-600 mt-1">
+                          {quizAnswers.filter((a, i) => a === quizQuestions[i]?.correctIndex).length === quizQuestions.length
+                            ? '🎉 Perfect score! Excellent comprehension.'
+                            : quizAnswers.filter((a, i) => a === quizQuestions[i]?.correctIndex).length >= 3
+                            ? '👍 Good understanding. Review the missed items above.'
+                            : '📚 Review the document again focusing on the explanations above.'}
+                        </p>
+                        {recordSaved && (
+                          <p className="text-xs text-green-600 mt-2 font-medium">✓ Learning record saved to your account</p>
+                        )}
+                        {!isLoggedIn && (
+                          <p className="text-xs text-indigo-500 mt-2">
+                            <Link href="/signup" className="underline font-medium">Sign up</Link> to save this result &amp; build your learning history
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
               </div>
             )}
 
@@ -809,7 +1148,7 @@ export default function ContractReviewPage() {
               <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-semibold text-blue-800 mb-1">
-                  Need a lawyer to review this contract?
+                  Need a lawyer to review this document?
                 </p>
                 <p className="text-xs text-blue-700 mb-2">
                   Connect with a licensed Philippine attorney through our Lawyer

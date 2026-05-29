@@ -58,6 +58,18 @@ type PaymentRequest = {
   approved_at: string | null
 }
 
+type LearningRecord = {
+  id:                    string
+  doc_filename:          string | null
+  doc_type:              string | null
+  overall_risk:          string | null
+  quiz_score:            number | null
+  quiz_total:            number | null
+  key_questions_total:   number | null
+  key_questions_checked: number | null
+  created_at:            string
+}
+
 const STATUS_CONFIG = {
   pending:  { label: 'Pending Review',  color: 'bg-amber-100 text-amber-700',  icon: Clock },
   approved: { label: 'Approved',        color: 'bg-green-100 text-green-700',  icon: CheckCircle },
@@ -82,6 +94,7 @@ export default async function AccountPage() {
     { data: complianceHistory },
     { data: askHistoryData },
     { data: contractHistory },
+    { data: learningData },
   ] = await Promise.all([
     service
       .from('payment_requests')
@@ -106,12 +119,19 @@ export default async function AccountPage() {
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
+    service
+      .from('document_learning_records')
+      .select('id, doc_filename, doc_type, overall_risk, quiz_score, quiz_total, key_questions_total, key_questions_checked, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(20),
   ])
 
   const paymentList           = (payments         ?? []) as PaymentRequest[]
   const complianceChecks      = (complianceHistory ?? []) as ComplianceCheck[]
   const askHistory            = (askHistoryData    ?? []) as AskHistory[]
   const contractReviewHistory = (contractHistory   ?? []) as ContractReviewHistory[]
+  const learningRecords       = (learningData      ?? []) as LearningRecord[]
   const userName = (user.user_metadata?.full_name as string) ?? user.email?.split('@')[0] ?? 'User'
 
   return (
@@ -171,7 +191,7 @@ export default async function AccountPage() {
             </div>
             <div className="bg-white rounded-lg p-3 text-center border border-purple-100">
               <p className="text-2xl font-bold text-purple-700">{contractReviewHistory.length}</p>
-              <p className="text-xs text-gray-500 mt-0.5">Contracts Reviewed</p>
+              <p className="text-xs text-gray-500 mt-0.5">Docs Reviewed</p>
             </div>
             <div className="bg-white rounded-lg p-3 text-center border border-emerald-100">
               <p className="text-2xl font-bold text-emerald-700">{complianceChecks.length}</p>
@@ -292,6 +312,64 @@ export default async function AccountPage() {
                       <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-500 flex-shrink-0 mt-1 transition-colors" />
                     </div>
                   </Link>
+                )
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Document Learning Records */}
+        <section className="mb-8">
+          <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4 flex items-center gap-2">
+            <GraduationCap className="w-4 h-4" />
+            Document Learning Records
+          </h3>
+          {learningRecords.length === 0 ? (
+            <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
+              <GraduationCap className="w-8 h-8 text-gray-300 mx-auto mb-3" />
+              <p className="text-sm text-gray-400 mb-4">No learning records yet.</p>
+              <Link href="/contract-review" className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline">
+                Analyze a document &amp; take the quiz →
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {learningRecords.map(r => {
+                const pct = r.quiz_total ? Math.round(((r.quiz_score ?? 0) / r.quiz_total) * 100) : null
+                const scoreColor = pct === null ? 'text-gray-400' : pct >= 80 ? 'text-green-600' : pct >= 60 ? 'text-amber-600' : 'text-red-500'
+                return (
+                  <div key={r.id} className="bg-white rounded-xl border border-gray-200 p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                          {r.doc_type && (
+                            <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-medium">{r.doc_type}</span>
+                          )}
+                          {r.overall_risk && (
+                            <span className={`text-xs px-2 py-0.5 rounded font-medium ${
+                              r.overall_risk === 'high'   ? 'bg-red-100 text-red-700' :
+                              r.overall_risk === 'medium' ? 'bg-amber-100 text-amber-700' :
+                                                            'bg-green-100 text-green-700'
+                            }`}>{r.overall_risk} risk</span>
+                          )}
+                          <span className="text-xs text-gray-400 ml-auto">{formatDate(r.created_at)}</span>
+                        </div>
+                        <p className="text-sm font-semibold text-gray-900 truncate">{r.doc_filename ?? 'Untitled document'}</p>
+                        <div className="flex items-center gap-4 mt-1.5">
+                          {pct !== null && (
+                            <span className={`text-xs font-semibold ${scoreColor}`}>
+                              Quiz: {r.quiz_score}/{r.quiz_total} ({pct}%)
+                            </span>
+                          )}
+                          {r.key_questions_total != null && r.key_questions_total > 0 && (
+                            <span className="text-xs text-gray-400">
+                              Questions: {r.key_questions_checked ?? 0}/{r.key_questions_total} verified
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 )
               })}
             </div>

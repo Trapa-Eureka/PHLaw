@@ -316,7 +316,7 @@ export default function CompliancePage() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              AI Compliance Checker
+              Compliance Checker
               <span className="text-xs font-medium bg-amber-100 text-amber-700 px-2 py-0.5 rounded">
                 Beta
               </span>

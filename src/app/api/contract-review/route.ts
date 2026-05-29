@@ -7,8 +7,8 @@ import { getClientIp, hashIp } from '@/lib/rateLimit'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
-const LIMIT_ANON     = 1   // 비회원: 1회/일
-const LIMIT_LOGGEDIN = 3   // 회원:   3회/일
+const LIMIT_ANON     = 3   // 비회원: 3회/일
+const LIMIT_LOGGEDIN = 5   // 회원:   5회/일
 
 const MAX_CHARS  = 15_000   // ~4k tokens — keep cost low
 const MAX_BYTES  = 10 * 1024 * 1024   // 10 MB (이미지 지원으로 확대)
@@ -57,6 +57,7 @@ export interface ReviewResult {
   riskItems:  RiskItem[]
   overallRisk: 'high' | 'medium' | 'low'
   charCount:  number       // -1 = image analysis (OCR)
+  extractedText?: string   // returned to client for enrich/quiz calls
   remaining?:  number
   limit?:      number
   isLoggedIn?: boolean
@@ -443,13 +444,14 @@ async function analyzeContractImage(buffer: Buffer, ext: string): Promise<Review
 
   const prompt = `You are a Philippine contract law expert. The image above contains a contract or legal document.
 
-STEP 1: Extract ALL readable text from the image.
+STEP 1: Extract ALL readable text from the image (OCR).
 STEP 2: Analyze the extracted text for risky, unfair, or problematic clauses under Philippine law (Civil Code, Labor Code, Consumer Act RA 7394, etc.).
 
 Respond with ONLY a valid JSON object in this exact format (no markdown, no explanation outside JSON):
 {
   "summary": "2-3 sentence overall assessment of this contract",
   "overallRisk": "high" | "medium" | "low",
+  "extractedText": "the full text you OCR'd from the image (up to 8000 chars)",
   "riskItems": [
     {
       "severity": "high" | "medium" | "low",
@@ -466,11 +468,11 @@ Rules:
 - severity "medium" = clause that is unfair but not immediately dangerous
 - severity "low" = clause worth noting but not critical
 - Be specific to Philippine law where applicable
-- If the image is unreadable or not a contract, set overallRisk to "low", riskItems to [], and explain in summary`
+- If the image is unreadable or not a contract, set overallRisk to "low", riskItems to [], extractedText to "", and explain in summary`
 
   const msg = await anthropic.messages.create({
     model:      'claude-sonnet-4-6',
-    max_tokens: 4096,
+    max_tokens: 6000,   // extractedText(~8000 chars) 포함으로 증가
     messages:   [{
       role: 'user',
       content: [
@@ -621,11 +623,16 @@ export async function POST(req: NextRequest) {
 
     const buffer = Buffer.from(await file.arrayBuffer())
     let result: ReviewResult
+    // docText: 텍스트 문서에서 추출한 원문 (이미지는 빈 문자열)
+    // else 블록 스코프를 벗어나도 안전하게 전달하기 위해 여기서 선언
+    let docText = ''
 
     // ── Image files → Claude Vision OCR + analysis ──
     if (IMAGE_EXTS.has(ext)) {
       try {
-        result = await analyzeContractImage(buffer, ext)
+        result  = await analyzeContractImage(buffer, ext)
+        // OCR로 추출한 텍스트를 enrich/quiz에 전달 (이미지도 enrichment 지원)
+        docText = (result.extractedText ?? '').slice(0, MAX_CHARS)
       } catch (imgErr) {
         console.error('[contract-review] image analysis failed:', imgErr)
         const msg = imgErr instanceof Error ? imgErr.message : 'Image analysis failed.'
@@ -648,7 +655,8 @@ export async function POST(req: NextRequest) {
       }
 
       try {
-        result = await analyzeContract(text)
+        result  = await analyzeContract(text)
+        docText = text.slice(0, MAX_CHARS)   // enrich/quiz에 전달할 원문
       } catch (aiErr) {
         console.error('[contract-review] AI analysis failed:', aiErr)
         if (aiErr instanceof SyntaxError) {
@@ -681,9 +689,10 @@ export async function POST(req: NextRequest) {
       else savedId = saved?.id ?? null
     }
 
-    const remaining = limit - usedCount - 1
+    const remaining    = limit - usedCount - 1
+    const extractedText = docText || undefined   // 텍스트 문서: 추출 원문 / 이미지: OCR 텍스트 / 빈 경우 undefined
 
-    return NextResponse.json({ ...result, remaining, limit, isLoggedIn: !!user, savedId })
+    return NextResponse.json({ ...result, remaining, limit, isLoggedIn: !!user, savedId, extractedText })
 
   } catch (err) {
     console.error('[contract-review] unexpected error:', err)
