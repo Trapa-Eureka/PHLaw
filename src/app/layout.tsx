@@ -35,11 +35,20 @@ export const metadata: Metadata = {
     siteName: "PH-Law",
     locale: "en_PH",
     type: "website",
+    images: [
+      {
+        url:    '/opengraph-image',
+        width:  1200,
+        height: 630,
+        alt:    'PH-Law — Philippine Laws, Cases & Issuances',
+      },
+    ],
   },
   twitter: {
-    card: "summary",
-    title: "PH-Law — Philippine Laws, Cases & Issuances",
+    card:        "summary_large_image",
+    title:       "PH-Law — Philippine Laws, Cases & Issuances",
     description: "Search and analyze Philippine laws, cases & issuances.",
+    images:      ['/opengraph-image'],
   },
   robots: { index: true, follow: true },
 };
