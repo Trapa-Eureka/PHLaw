@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og'
 
-export const alt = 'PH-Law — Philippine Laws, Cases & Issuances'
-export const size    = { width: 1200, height: 630 }
+export const alt         = 'PH-Law — Philippine Laws, Cases & Issuances'
+export const size        = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
 export default function OGImage() {
@@ -9,41 +9,36 @@ export default function OGImage() {
     (
       <div
         style={{
-          width:           '100%',
-          height:          '100%',
-          display:         'flex',
-          flexDirection:   'column',
-          justifyContent:  'center',
-          alignItems:      'flex-start',
-          backgroundColor: '#1E3A5F',
-          padding:         '80px 90px',
-          position:        'relative',
+          width:          '100%',
+          height:         '100%',
+          display:        'flex',
+          flexDirection:  'column',
+          justifyContent: 'center',
+          alignItems:     'flex-start',
+          background:     '#1E3A5F',
+          padding:        '80px 90px',
+          position:       'relative',
         }}
       >
-        {/* Background accent stripe */}
+        {/* Left accent stripe */}
         <div
           style={{
+            display:         'flex',
             position:        'absolute',
             top:             0,
             left:            0,
             width:           '8px',
             height:          '100%',
-            backgroundColor: '#2563EB',
+            background:      '#2563EB',
           }}
         />
 
-        {/* Top label */}
-        <div
-          style={{
-            display:         'flex',
-            alignItems:      'center',
-            gap:             '10px',
-            marginBottom:    '32px',
-          }}
-        >
+        {/* Badges row */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '32px' }}>
           <div
             style={{
-              backgroundColor: '#2563EB',
+              display:         'flex',
+              background:      '#2563EB',
               color:           '#ffffff',
               fontSize:        '18px',
               fontWeight:      700,
@@ -56,68 +51,62 @@ export default function OGImage() {
           </div>
           <div
             style={{
-              backgroundColor: 'rgba(255,255,255,0.12)',
-              color:           '#93C5FD',
-              fontSize:        '16px',
-              fontWeight:      500,
-              padding:         '5px 14px',
-              borderRadius:    '6px',
+              display:      'flex',
+              background:   'rgba(255,255,255,0.12)',
+              color:        '#93C5FD',
+              fontSize:     '16px',
+              fontWeight:   500,
+              padding:      '5px 14px',
+              borderRadius: '6px',
             }}
           >
             ph-law.vercel.app
           </div>
         </div>
 
-        {/* Main title */}
+        {/* Title line 1 */}
         <div
           style={{
-            color:        '#FFFFFF',
-            fontSize:     '64px',
-            fontWeight:   800,
-            lineHeight:   1.1,
-            marginBottom: '20px',
+            display:       'flex',
+            color:         '#FFFFFF',
+            fontSize:      '64px',
+            fontWeight:    800,
+            lineHeight:    1.1,
             letterSpacing: '-0.02em',
           }}
         >
-          Philippine Laws,
-          <br />
-          Cases &amp; Issuances
+          Philippine Laws, Cases &amp; Issuances
         </div>
 
         {/* Subtitle */}
         <div
           style={{
+            display:    'flex',
             color:      '#93C5FD',
             fontSize:   '26px',
             fontWeight: 400,
             lineHeight: 1.5,
-            maxWidth:   '780px',
+            maxWidth:   '900px',
+            marginTop:  '20px',
           }}
         >
-          Search and analyze Philippine laws, executive orders,
-          Supreme Court jurisprudence, and LGU ordinances — powered by AI.
+          Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, and LGU ordinances — powered by AI.
         </div>
 
-        {/* Bottom feature pills */}
-        <div
-          style={{
-            display:      'flex',
-            gap:          '12px',
-            marginTop:    '48px',
-            flexWrap:     'wrap',
-          }}
-        >
-          {['Law Search', 'AI Legal Assistant', 'Document Review', 'Compliance Checker', 'Legal Forms'].map((label) => (
+        {/* Feature pills */}
+        <div style={{ display: 'flex', gap: '12px', marginTop: '48px' }}>
+          {['Law Search', 'AI Q&A', 'Document Review', 'Compliance Checker', 'Legal Forms'].map((label) => (
             <div
               key={label}
               style={{
-                backgroundColor: 'rgba(37,99,235,0.35)',
-                border:          '1px solid rgba(147,197,253,0.3)',
-                color:           '#BFDBFE',
-                fontSize:        '18px',
-                fontWeight:      500,
-                padding:         '8px 20px',
-                borderRadius:    '100px',
+                display:      'flex',
+                background:   'rgba(37,99,235,0.35)',
+                border:       '1px solid rgba(147,197,253,0.3)',
+                color:        '#BFDBFE',
+                fontSize:     '18px',
+                fontWeight:   500,
+                padding:      '8px 20px',
+                borderRadius: '100px',
               }}
             >
               {label}
