@@ -5,7 +5,7 @@ import { checkRateLimit, recordRateLimit, rateLimitResponse, getClientIp, hashIp
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
-const RATE_CFG: RateLimitConfig = { endpoint: 'summarize', limitAnon: 5, limitLoggedIn: 20 }
+const RATE_CFG: RateLimitConfig = { endpoint: 'summarize', limitAnon: 5, limitLoggedIn: 15 }
 
 const PROMPTS: Record<string, string> = {
   law: `You are a legal analyst specializing in Philippine law. Read the law below and write a concise 3–5 sentence summary covering:

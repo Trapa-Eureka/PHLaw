@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { getClientIp, hashIp } from '@/lib/rateLimit'
 
-const LIMIT_ANON     = 1
+const LIMIT_ANON     = 2
 const LIMIT_LOGGEDIN = 3
 
 export async function GET(req: NextRequest) {

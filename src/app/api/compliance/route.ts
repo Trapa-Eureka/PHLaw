@@ -6,7 +6,7 @@ import { getClientIp, hashIp } from '@/lib/rateLimit'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
-const LIMIT_ANON     = 1
+const LIMIT_ANON     = 2
 const LIMIT_LOGGEDIN = 3
 
 export interface ComplianceArea {

@@ -7,7 +7,7 @@ import { getClientIp, hashIp } from '@/lib/rateLimit'
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 const LIMIT_ANON     = 3
-const LIMIT_LOGGEDIN = 10
+const LIMIT_LOGGEDIN = 7
 
 type ImageBlock = { data: string; mediaType: 'image/jpeg' | 'image/png' | 'image/webp' }
 

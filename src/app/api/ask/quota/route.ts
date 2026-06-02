@@ -3,7 +3,7 @@ import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { getClientIp, hashIp } from '@/lib/rateLimit'
 
 const LIMIT_ANON     = 3
-const LIMIT_LOGGEDIN = 10
+const LIMIT_LOGGEDIN = 7
 
 export async function GET(req: NextRequest) {
   try {
