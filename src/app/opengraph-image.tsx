@@ -49,19 +49,6 @@ export default function OGImage() {
           >
             PH-LAW
           </div>
-          <div
-            style={{
-              display:      'flex',
-              background:   'rgba(255,255,255,0.12)',
-              color:        '#93C5FD',
-              fontSize:     '16px',
-              fontWeight:   500,
-              padding:      '5px 14px',
-              borderRadius: '6px',
-            }}
-          >
-            ph-law.vercel.app
-          </div>
         </div>
 
         {/* Title line 1 */}
