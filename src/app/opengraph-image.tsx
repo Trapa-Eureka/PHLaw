@@ -90,7 +90,7 @@ export default function OGImage() {
             marginTop:  '20px',
           }}
         >
-          Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, and LGU ordinances — powered by AI.
+          Search and analyze Philippine laws, executive orders, Supreme Court jurisprudence, and LGU ordinances.
         </div>
 
         {/* Feature pills */}
