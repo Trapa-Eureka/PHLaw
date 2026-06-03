@@ -2,8 +2,12 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { ArrowLeft, FileText, ArrowRight } from 'lucide-react'
+import { ArrowLeft, FileText, ArrowRight, Lock } from 'lucide-react'
 import { FORM_TEMPLATES } from '@/data/formTemplates'
+
+// ── 결제 활성화 플래그 ────────────────────────────────────────────────────
+// 사업자 등록 완료 후 true 로 변경하면 전체 결제 흐름 활성화
+const PAYMENT_ENABLED = false
 
 const TABS = [
   { key: 'all',        label: 'All' },
@@ -100,6 +104,22 @@ export default function FormsPage() {
           ))}
         </div>
 
+        {/* Coming Soon 배너 — PAYMENT_ENABLED=false 일 때만 표시 */}
+        {!PAYMENT_ENABLED && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 mb-5 flex items-start gap-3">
+            <Lock className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-blue-800 mb-0.5">
+                Legal Forms — Coming Soon
+              </p>
+              <p className="text-xs text-blue-600 leading-relaxed">
+                Document purchasing will be available once business registration is complete.
+                You can browse the available templates below — purchasing will open shortly.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* 안내 배너 */}
         <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
           <p className="text-xs text-amber-700 leading-relaxed">
@@ -110,35 +130,62 @@ export default function FormsPage() {
 
         {/* 서식 그리드 */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {filtered.map(template => (
-            <Link
-              key={template.id}
-              href={`/forms/${template.id}`}
-              className="group block bg-white rounded-xl border border-gray-200 p-5 hover:border-blue-300 hover:shadow-sm transition-all"
-            >
-              <div className="flex items-start justify-between gap-2 mb-3">
-                <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${CATEGORY_COLOR[template.category]}`}>
-                  {CATEGORY_LABEL[template.category]}
-                </span>
-                <span className="text-sm font-bold text-gray-900">₱{template.price}</span>
-              </div>
+          {filtered.map(template => {
+            const cardContent = (
+              <>
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${CATEGORY_COLOR[template.category]}`}>
+                    {CATEGORY_LABEL[template.category]}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-bold text-gray-900">₱{template.price}</span>
+                    {!PAYMENT_ENABLED && (
+                      <span className="text-xs font-medium text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">
+                        Coming Soon
+                      </span>
+                    )}
+                  </div>
+                </div>
 
-              <h3 className="text-sm font-semibold text-gray-900 mb-1 group-hover:text-blue-700 transition-colors leading-snug">
-                {template.title}
-              </h3>
-              {template.titleFil && (
-                <p className="text-xs text-gray-400 mb-2 italic">{template.titleFil}</p>
-              )}
-              <p className="text-xs text-gray-500 leading-relaxed mb-3 line-clamp-2">
-                {template.description}
-              </p>
+                <h3 className={`text-sm font-semibold mb-1 leading-snug ${
+                  PAYMENT_ENABLED ? 'text-gray-900 group-hover:text-blue-700 transition-colors' : 'text-gray-500'
+                }`}>
+                  {template.title}
+                </h3>
+                {template.titleFil && (
+                  <p className="text-xs text-gray-400 mb-2 italic">{template.titleFil}</p>
+                )}
+                <p className="text-xs text-gray-400 leading-relaxed mb-3 line-clamp-2">
+                  {template.description}
+                </p>
 
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-400 font-mono truncate mr-2">{template.relatedLaw}</span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0 text-gray-300 group-hover:text-blue-500 transition-colors" />
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-gray-300 font-mono truncate mr-2">{template.relatedLaw}</span>
+                  {PAYMENT_ENABLED
+                    ? <ArrowRight className="w-3.5 h-3.5 shrink-0 text-gray-300 group-hover:text-blue-500 transition-colors" />
+                    : <Lock className="w-3.5 h-3.5 shrink-0 text-gray-300" />
+                  }
+                </div>
+              </>
+            )
+
+            return PAYMENT_ENABLED ? (
+              <Link
+                key={template.id}
+                href={`/forms/${template.id}`}
+                className="group block bg-white rounded-xl border border-gray-200 p-5 hover:border-blue-300 hover:shadow-sm transition-all"
+              >
+                {cardContent}
+              </Link>
+            ) : (
+              <div
+                key={template.id}
+                className="block bg-white rounded-xl border border-gray-200 p-5 opacity-60 cursor-not-allowed select-none"
+              >
+                {cardContent}
               </div>
-            </Link>
-          ))}
+            )
+          })}
         </div>
 
         {filtered.length === 0 && (

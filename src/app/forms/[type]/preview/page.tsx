@@ -9,7 +9,10 @@ import {
   CheckCircle,
   Send,
   User,
+  Lock,
 } from "lucide-react";
+
+const PAYMENT_ENABLED = false
 import { FORM_TEMPLATES } from "@/data/formTemplates";
 import { HTML_BUILDERS, PRINT_CSS } from "@/data/formHtmlTemplates";
 import { createClient } from "@/lib/supabase/client";
@@ -31,6 +34,31 @@ export default function FormPreviewPage({
   const router = useRouter();
   const template = FORM_TEMPLATES.find((t) => t.id === type);
   const builder = HTML_BUILDERS[type];
+
+  // 결제 비활성화 안전망 — URL 직접 접근 차단
+  if (!PAYMENT_ENABLED) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+        <div className="bg-white rounded-2xl border border-blue-200 p-8 text-center max-w-sm w-full">
+          <div className="w-12 h-12 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Lock className="w-6 h-6 text-blue-500" />
+          </div>
+          <h2 className="text-lg font-bold text-gray-900 mb-2">Coming Soon</h2>
+          <p className="text-sm text-gray-500 leading-relaxed mb-5">
+            Document purchasing is not yet available.
+            Business registration is in progress — this will open shortly.
+          </p>
+          <Link
+            href="/forms"
+            className="inline-flex items-center gap-2 bg-blue-600 text-white text-sm font-semibold px-5 py-2.5 rounded-xl hover:bg-blue-700 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to Forms
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [step, setStep] = useState<Step>("auth-check");
