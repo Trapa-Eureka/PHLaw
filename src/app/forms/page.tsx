@@ -113,7 +113,7 @@ export default function FormsPage() {
                 Legal Forms — Coming Soon
               </p>
               <p className="text-xs text-blue-600 leading-relaxed">
-                Document purchasing will be available once business registration is complete.
+                Document purchasing will be soon.
                 You can browse the available templates below — purchasing will open shortly.
               </p>
             </div>
