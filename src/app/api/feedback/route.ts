@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
-import { getClientIp, hashIp } from '@/lib/rateLimit'
+import { checkRateLimit, recordRateLimit, rateLimitResponse, getClientIp, hashIp, type RateLimitConfig } from '@/lib/rateLimit'
 
 const VALID_FEATURES = ['ask', 'contract_review', 'compliance', 'compare', 'summarize']
 
+// 비로그인: 하루 10회 / 로그인: 하루 50회
+const RATE_CFG: RateLimitConfig = { endpoint: 'feedback', limitAnon: 10, limitLoggedIn: 50 }
+
 export async function POST(req: NextRequest) {
   try {
+    // Rate Limit 체크
+    const rl = await checkRateLimit(req, RATE_CFG)
+    if (!rl.allowed) return rateLimitResponse(rl)
+
     const { feature, refId, rating, comment } = await req.json() as {
       feature: string
       refId?: string
@@ -42,6 +49,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Failed to save feedback' }, { status: 500 })
     }
 
+    await recordRateLimit(RATE_CFG, rl)
     return NextResponse.json({ ok: true })
   } catch (err) {
     console.error('[feedback] unexpected error:', err)

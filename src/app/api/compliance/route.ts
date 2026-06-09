@@ -53,6 +53,12 @@ function extractRefKey(text: string): string | null {
 
 export async function POST(req: NextRequest) {
   try {
+    // Body size limit: 텍스트 전용 입력 최대 64KB
+    const contentLength = parseInt(req.headers.get('content-length') ?? '0', 10)
+    if (contentLength > 64 * 1024) {
+      return NextResponse.json({ error: 'Request payload too large (max 64KB)' }, { status: 413 })
+    }
+
     // ── Rate limit check ──
     const supabaseAuth = await createClient()
     const { data: { user } } = await supabaseAuth.auth.getUser()

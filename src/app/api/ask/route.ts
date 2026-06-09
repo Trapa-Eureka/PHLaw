@@ -85,6 +85,12 @@ async function directLookup(question: string, service: ReturnType<typeof createS
 
 export async function POST(req: NextRequest) {
   try {
+    // Body size limit: 질문 텍스트 + 이미지 base64 포함 최대 2MB
+    const contentLength = parseInt(req.headers.get('content-length') ?? '0', 10)
+    if (contentLength > 2 * 1024 * 1024) {
+      return NextResponse.json({ error: 'Request payload too large (max 2MB)' }, { status: 413 })
+    }
+
     const body = await req.json()
     const { question, images } = body as { question: string; images?: ImageBlock[] }
 

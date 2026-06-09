@@ -14,7 +14,7 @@ import {
 
 const PAYMENT_ENABLED = false
 import { FORM_TEMPLATES } from "@/data/formTemplates";
-import { HTML_BUILDERS, PRINT_CSS } from "@/data/formHtmlTemplates";
+import { HTML_BUILDERS, PRINT_CSS, sanitizeFormValues } from "@/data/formHtmlTemplates";
 import { createClient } from "@/lib/supabase/client";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import type { FormValues } from "@/lib/formRenderer";
@@ -91,7 +91,9 @@ export default function FormPreviewPage({
   useEffect(() => {
     if (!data || !builder) return;
     try {
-      const values: FormValues = JSON.parse(decodeURIComponent(data));
+      const rawValues: FormValues = JSON.parse(decodeURIComponent(data));
+      // XSS: HTML 삽입 전 모든 사용자 입력값 이스케이프
+      const values = sanitizeFormValues(rawValues);
       setDocHtml(builder(values));
     } catch {
       setDocHtml("<p>Error rendering document preview.</p>");

@@ -9,6 +9,12 @@ const RATE_CFG: RateLimitConfig = { endpoint: 'compare_summary', limitAnon: 3, l
 
 export async function POST(req: NextRequest) {
   try {
+    // Body size limit: 두 법령 본문 포함 최대 512KB
+    const contentLength = parseInt(req.headers.get('content-length') ?? '0', 10)
+    if (contentLength > 512 * 1024) {
+      return NextResponse.json({ error: 'Request payload too large (max 512KB)' }, { status: 413 })
+    }
+
     // ── Rate Limit ──
     const rl = await checkRateLimit(req, RATE_CFG)
     if (!rl.allowed) return rateLimitResponse(rl)

@@ -5,6 +5,28 @@
 
 import { formatDateLong, formatPeso, formatPesoWords, type FormValues } from '@/lib/formRenderer'
 
+/**
+ * XSS 방어: dangerouslySetInnerHTML 삽입 전 사용자 입력값의
+ * HTML 특수문자를 엔티티로 이스케이프한다.
+ * null / undefined 값은 그대로 보존해 ?? 폴백이 정상 동작하도록 한다.
+ */
+export function sanitizeFormValues(values: FormValues): FormValues {
+  const result: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(values)) {
+    if (typeof v === 'string') {
+      result[k] = v
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#x27;')
+    } else {
+      result[k] = v
+    }
+  }
+  return result as FormValues
+}
+
 export function buildLeaseHtml(values: FormValues): string {
   const startDate  = formatDateLong(values.start_date)
   const endDate    = formatDateLong(values.end_date)
