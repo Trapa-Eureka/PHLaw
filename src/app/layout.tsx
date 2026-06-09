@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Script from "next/script";
+
 import "./globals.css";
 import Footer from "@/components/Footer";
 
@@ -66,16 +66,18 @@ export default function RootLayout({
       <head>
         <meta name="theme-color" content="#1e3a5f" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-      </head>
-      <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        {/* AdSense: plain <script> 사용 — Next.js Script 컴포넌트는 data-nscript 속성을
+            자동 주입하여 AdSense 경고를 유발하므로 직접 태그 삽입 */}
         {process.env.NEXT_PUBLIC_ADSENSE_CLIENT && (
-          <Script
+          // eslint-disable-next-line @next/next/no-sync-scripts
+          <script
             async
             src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${process.env.NEXT_PUBLIC_ADSENSE_CLIENT}`}
             crossOrigin="anonymous"
-            strategy="afterInteractive"
           />
         )}
+      </head>
+      <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {children}
         <Footer />
       </body>
