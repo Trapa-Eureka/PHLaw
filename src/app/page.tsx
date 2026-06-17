@@ -8,6 +8,7 @@ import SearchResultCard from "@/components/SearchResultCard";
 import UpdatesFeed from "@/components/UpdatesFeed";
 import Pagination from "@/components/Pagination";
 import AdUnit from "@/components/AdUnit";
+import FeedbackWelcomeModal from "@/components/FeedbackWelcomeModal";
 import { GitCompare } from "lucide-react";
 import type { LawCategory, SearchResult } from "@/lib/supabase/types";
 import { TOPICS } from "@/data/topics";
@@ -187,6 +188,9 @@ function HomeContent() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {/* 첫 접속 시 자동 노출되는 피드백 안내 팝업 */}
+      <FeedbackWelcomeModal />
+
       {/* 헤더 */}
       <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 px-4 py-4">
         <div className="max-w-6xl mx-auto flex items-center gap-3">
