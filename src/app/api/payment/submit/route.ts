@@ -13,6 +13,16 @@ function makeApproveToken(gcashRef: string, secret: string): string {
   return crypto.createHmac('sha256', secret).update(gcashRef).digest('hex')
 }
 
+/** 사용자 입력을 관리자 알림 이메일 HTML에 삽입하기 전 이스케이프 (HTML 인젝션 방지) */
+function escHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;')
+}
+
 const RATE_CFG: RateLimitConfig = { endpoint: 'payment_submit', limitAnon: 0, limitLoggedIn: 5 }
 
 export async function POST(req: NextRequest) {
@@ -144,13 +154,13 @@ async function sendAdminNotification({
         <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
           <h2 style="margin-bottom:16px">New Payment Request</h2>
           <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
-            <tr style="border-bottom:1px solid #eee"><td style="padding:8px 4px;color:#888;width:110px">Form</td><td style="padding:8px 4px"><b>${formType}</b> (₱${price})</td></tr>
-            <tr style="border-bottom:1px solid #eee"><td style="padding:8px 4px;color:#888">User</td><td style="padding:8px 4px">${userEmail}</td></tr>
-            <tr style="border-bottom:1px solid #eee"><td style="padding:8px 4px;color:#888">GCash Ref</td><td style="padding:8px 4px"><b>${gcashRef}</b></td></tr>
-            <tr><td style="padding:8px 4px;color:#888">Request ID</td><td style="padding:8px 4px;font-size:12px;color:#aaa">${requestId}</td></tr>
+            <tr style="border-bottom:1px solid #eee"><td style="padding:8px 4px;color:#888;width:110px">Form</td><td style="padding:8px 4px"><b>${escHtml(formType)}</b> (₱${price})</td></tr>
+            <tr style="border-bottom:1px solid #eee"><td style="padding:8px 4px;color:#888">User</td><td style="padding:8px 4px">${escHtml(userEmail)}</td></tr>
+            <tr style="border-bottom:1px solid #eee"><td style="padding:8px 4px;color:#888">GCash Ref</td><td style="padding:8px 4px"><b>${escHtml(gcashRef)}</b></td></tr>
+            <tr><td style="padding:8px 4px;color:#888">Request ID</td><td style="padding:8px 4px;font-size:12px;color:#aaa">${escHtml(requestId)}</td></tr>
           </table>
           <p style="margin-bottom:16px">GCash 앱에서 이체 확인 후 아래 버튼을 클릭하세요:</p>
-          <a href="${baseUrl}/api/admin/approve?ref=${gcashRef}&token=${makeApproveToken(gcashRef, adminSecret)}"
+          <a href="${baseUrl}/api/admin/approve?ref=${encodeURIComponent(gcashRef)}&token=${makeApproveToken(gcashRef, adminSecret)}"
              style="background:#111;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;display:inline-block;font-weight:bold">
             ✅ Approve Payment
           </a>

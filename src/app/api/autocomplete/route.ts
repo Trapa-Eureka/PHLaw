@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+import { sanitizeOrValue } from '@/lib/pgrest'
 
 const RATE_CFG: RateLimitConfig = { endpoint: 'autocomplete', limitAnon: 100, limitLoggedIn: 200 }
 
@@ -13,7 +14,8 @@ export async function GET(req: NextRequest) {
   if (!rl.allowed) return rateLimitResponse(rl)
 
   const supabase = createServiceClient()
-  const pattern  = `%${q}%`
+  // PostgREST `.or()` 필터 인젝션 방어
+  const pattern  = `%${sanitizeOrValue(q)}%`
   const limit    = 6
 
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()

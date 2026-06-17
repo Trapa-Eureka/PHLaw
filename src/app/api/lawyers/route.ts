@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+import { sanitizeOrValue } from '@/lib/pgrest'
 
 const RATE_CFG: RateLimitConfig = { endpoint: 'lawyers_list', limitAnon: 60, limitLoggedIn: 120 }
 
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
 
   if (spec) query = query.contains('specializations', [spec])
   if (city) query = query.eq('city', city)
-  if (q)    query = query.or(`name.ilike.%${q}%,office_name.ilike.%${q}%`)
+  if (q)    { const oq = sanitizeOrValue(q); query = query.or(`name.ilike.%${oq}%,office_name.ilike.%${oq}%`) }
 
   const { data: lawyers, error } = await query
 

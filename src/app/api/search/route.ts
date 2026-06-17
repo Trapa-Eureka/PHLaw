@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { embedQuery } from '@/lib/embed'
 import type { LawCategory, SearchResult } from '@/lib/supabase/types'
 import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
+import { sanitizeOrValue } from '@/lib/pgrest'
 
 const RATE_CFG: RateLimitConfig = { endpoint: 'search', limitAnon: 30, limitLoggedIn: 100 }
 
@@ -71,6 +72,9 @@ export async function GET(request: NextRequest) {
 
   const supabase = createServiceClient()
 
+  // PostgREST `.or()` 필터 인젝션 방어 — 구조 문자 제거된 값만 필터에 사용
+  const orQuery = sanitizeOrValue(query)
+
   // 쿼리 임베딩 (실패해도 텍스트 검색만으로 계속)
   const embedding = await embedQuery(query)
 
@@ -91,7 +95,7 @@ export async function GET(request: NextRequest) {
       let lawTextQuery = supabase
         .from('laws')
         .select('id, category, title, short_title, republic_act_no, executive_order_no, date_enacted, source_url, markdown_content, raw_text')
-        .or(`title.ilike.%${query}%,republic_act_no.ilike.%${query}%,markdown_content.ilike.%${query}%,raw_text.ilike.%${query}%`)
+        .or(`title.ilike.%${orQuery}%,republic_act_no.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%,raw_text.ilike.%${orQuery}%`)
         .limit(TEXT_LIMIT)
       if (category) lawTextQuery = lawTextQuery.eq('category', category)
 
@@ -141,7 +145,7 @@ export async function GET(request: NextRequest) {
       const { data: casesText } = await supabase
         .from('jurisprudence')
         .select('id, gr_no, title, date_promulgated, ruling, source_url')
-        .or(`title.ilike.%${query}%,ruling.ilike.%${query}%,facts.ilike.%${query}%`)
+        .or(`title.ilike.%${orQuery}%,ruling.ilike.%${orQuery}%,facts.ilike.%${orQuery}%`)
         .limit(TEXT_LIMIT)
 
       casesText?.forEach((c, rank) => {
@@ -185,7 +189,7 @@ export async function GET(request: NextRequest) {
       const { data: issuancesText } = await supabase
         .from('admin_issuances')
         .select('id, issuing_agency, issuance_type, issuance_no, title, date_issued, source_url, markdown_content')
-        .or(`title.ilike.%${query}%,markdown_content.ilike.%${query}%`)
+        .or(`title.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%`)
         .limit(Math.floor(TEXT_LIMIT / 2))
 
       issuancesText?.forEach((item, rank) => {
@@ -231,7 +235,7 @@ export async function GET(request: NextRequest) {
       const { data: lguText } = await supabase
         .from('lgu_ordinances')
         .select('id, lgu_name, lgu_type, region, ordinance_no, title, date_enacted, source_url, markdown_content')
-        .or(`title.ilike.%${query}%,ordinance_no.ilike.%${query}%,lgu_name.ilike.%${query}%,markdown_content.ilike.%${query}%`)
+        .or(`title.ilike.%${orQuery}%,ordinance_no.ilike.%${orQuery}%,lgu_name.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%`)
         .limit(Math.floor(TEXT_LIMIT / 2))
 
       lguText?.forEach((item, rank) => {

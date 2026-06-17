@@ -101,7 +101,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Question too long (max 500 characters).' }, { status: 400 })
     }
 
-    const imageBlocks: ImageBlock[] = (Array.isArray(images) ? images : []).slice(0, 3)
+    // 클라이언트가 보낸 이미지 블록을 런타임 검증 — 허용 mediaType + base64 문자열만 통과
+    const ALLOWED_MEDIA = new Set(['image/jpeg', 'image/png', 'image/webp'])
+    const imageBlocks: ImageBlock[] = (Array.isArray(images) ? images : [])
+      .filter((img): img is ImageBlock =>
+        !!img && typeof img.data === 'string' && img.data.length > 0 &&
+        typeof img.mediaType === 'string' && ALLOWED_MEDIA.has(img.mediaType))
+      .slice(0, 3)
 
     // ── 0. 사용자 확인 + 일일 제한 체크 ─────────────────
     const supabaseAuth = await createClient()
