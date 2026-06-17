@@ -37,21 +37,24 @@ export default function FeedbackWelcomeModal() {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   function close() {
+    setOpen(false);
+  }
+
+  // 체크하는 즉시 12시간 숨김 저장 후 자동으로 닫기
+  function handleDontShowToday() {
+    setDontShowToday(true);
     try {
-      if (dontShowToday) {
-        localStorage.setItem(HIDE_UNTIL_KEY, String(Date.now() + HIDE_DURATION_MS));
-      }
+      localStorage.setItem(HIDE_UNTIL_KEY, String(Date.now() + HIDE_DURATION_MS));
     } catch {
       /* 스토리지 접근 불가 시 무시 */
     }
@@ -124,7 +127,9 @@ export default function FeedbackWelcomeModal() {
             <input
               type="checkbox"
               checked={dontShowToday}
-              onChange={(e) => setDontShowToday(e.target.checked)}
+              onChange={(e) => {
+                if (e.target.checked) handleDontShowToday();
+              }}
               className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-offset-0 cursor-pointer"
             />
             Don&apos;t show again today
