@@ -31,7 +31,11 @@ export async function GET(request: NextRequest) {
     if (error) throw error
 
     await recordRateLimit(RATE_CFG, rl)
-    return NextResponse.json({ updates: data ?? [], count: data?.length ?? 0 })
+    // F: 전역 피드 — Vercel CDN 60초 캐싱(+ 5분 stale-while-revalidate)로 반복 조회 부하 감소
+    return NextResponse.json(
+      { updates: data ?? [], count: data?.length ?? 0 },
+      { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } },
+    )
   } catch (err) {
     console.error('Updates API error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

@@ -91,7 +91,18 @@ export default withPWA({
   cacheOnFrontEndNav:          true,
   aggressiveFrontEndNavCaching: true,
   reloadOnOnline:              true,
+  // E: 동적 API(/api/*)는 서비스워커 캐싱에서 제외 — 검색/자동완성이 SW를 경유하며
+  //    생기던 오버헤드·스테일 제거. 기본 'apis' 캐시 항목을 NetworkOnly로 덮어쓴다.
+  extendDefaultRuntimeCaching: true,
   workboxOptions: {
     disableDevLogs: true,
+    runtimeCaching: [
+      {
+        urlPattern: ({ sameOrigin, url }: { sameOrigin: boolean; url: URL }) =>
+          sameOrigin && url.pathname.startsWith('/api/'),
+        handler: 'NetworkOnly',
+        options: { cacheName: 'apis' },
+      },
+    ],
   },
 })(nextConfig)

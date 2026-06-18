@@ -75,8 +75,11 @@ export async function GET(request: NextRequest) {
   // PostgREST `.or()` 필터 인젝션 방어 — 구조 문자 제거된 값만 필터에 사용
   const orQuery = sanitizeOrValue(query)
 
-  // 쿼리 임베딩 (실패해도 텍스트 검색만으로 계속)
-  const embedding = await embedQuery(query)
+  // 검색 대상 문서 유형 (type 필터)
+  const wantLaw   = !type || type === 'all' || type === 'law'
+  const wantCase  = !type || type === 'all' || type === 'jurisprudence'
+  const wantIssue = !type || type === 'all' || type === 'admin_issuance'
+  const wantLgu   = !type || type === 'all' || type === 'lgu_ordinance'
 
   // 결과 맵: id → SearchResult (중복 방지)
   const resultMap = new Map<string, SearchResult>()
@@ -87,68 +90,110 @@ export async function GET(request: NextRequest) {
 
   try {
 
-    // ── 1. 법령 검색 ──────────────────────────────────────────
+    // ── A. 모든 DB 쿼리 병렬 실행 (직렬 sum → 병렬 max) ────────────
+    // 임베딩(외부 API)과 텍스트 검색 4종을 동시에 시작 (텍스트는 임베딩 불필요),
+    // 벡터 검색 4종은 임베딩 완료 직후 동시 실행.
+    const empty = Promise.resolve({ data: null })
+    const embeddingPromise = embedQuery(query)
 
-    if (!type || type === 'all' || type === 'law') {
+    // 텍스트 검색 (임베딩과 동시 진행)
+    const lawTextP = wantLaw
+      ? (() => {
+          let q = supabase
+            .from('laws')
+            .select('id, category, title, short_title, republic_act_no, executive_order_no, date_enacted, source_url, markdown_content, raw_text')
+            .or(`title.ilike.%${orQuery}%,republic_act_no.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%,raw_text.ilike.%${orQuery}%`)
+            .limit(TEXT_LIMIT)
+          if (category) q = q.eq('category', category)
+          return q
+        })()
+      : empty
+    const caseTextP = wantCase
+      ? supabase
+          .from('jurisprudence')
+          .select('id, gr_no, title, date_promulgated, ruling, source_url')
+          .or(`title.ilike.%${orQuery}%,ruling.ilike.%${orQuery}%,facts.ilike.%${orQuery}%`)
+          .limit(TEXT_LIMIT)
+      : empty
+    const issueTextP = wantIssue
+      ? supabase
+          .from('admin_issuances')
+          .select('id, issuing_agency, issuance_type, issuance_no, title, date_issued, source_url, markdown_content')
+          .or(`title.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%`)
+          .limit(Math.floor(TEXT_LIMIT / 2))
+      : empty
+    const lguTextP = wantLgu
+      ? supabase
+          .from('lgu_ordinances')
+          .select('id, lgu_name, lgu_type, region, ordinance_no, title, date_enacted, source_url, markdown_content')
+          .or(`title.ilike.%${orQuery}%,ordinance_no.ilike.%${orQuery}%,lgu_name.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%`)
+          .limit(Math.floor(TEXT_LIMIT / 2))
+      : empty
 
-      // 1-A. 텍스트 검색
-      let lawTextQuery = supabase
-        .from('laws')
-        .select('id, category, title, short_title, republic_act_no, executive_order_no, date_enacted, source_url, markdown_content, raw_text')
-        .or(`title.ilike.%${orQuery}%,republic_act_no.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%,raw_text.ilike.%${orQuery}%`)
-        .limit(TEXT_LIMIT)
-      if (category) lawTextQuery = lawTextQuery.eq('category', category)
+    const textGroup = Promise.all([lawTextP, caseTextP, issueTextP, lguTextP])
 
-      const { data: lawsText } = await lawTextQuery
-      lawsText?.forEach((law, rank) => {
+    // 벡터 검색 (임베딩 완료 후 4종 동시)
+    const vectorGroup = embeddingPromise.then((embedding) => {
+      if (!embedding) return Promise.all([empty, empty, empty, empty])
+      const embStr = `[${embedding.join(',')}]`
+      const vec = (fn: string) =>
+        supabase.rpc(fn, { query_embedding: embStr, match_count: VECTOR_LIMIT, match_threshold: 0.3 })
+      return Promise.all([
+        wantLaw   ? vec('match_laws')            : empty,
+        wantCase  ? vec('match_jurisprudence')   : empty,
+        wantIssue ? vec('match_admin_issuances') : empty,
+        wantLgu   ? vec('match_lgu_ordinances')  : empty,
+      ])
+    })
+
+    const [
+      [lawsTextRes, casesTextRes, issuancesTextRes, lguTextRes],
+      [lawsVecRes,  casesVecRes,  issuancesVecRes,  lguVecRes],
+    ] = await Promise.all([textGroup, vectorGroup])
+
+    // ── 처리: 원본과 동일한 순서로 resultMap/랭킹 구성 (중복 방지 의미 보존) ──
+
+    // 1. 법령 (텍스트 → 벡터)
+    lawsTextRes.data?.forEach((law: { id: string; category: string; title: string; republic_act_no: string | null; executive_order_no: string | null; date_enacted: string | null; source_url: string; markdown_content: string | null; raw_text: string | null }, rank: number) => {
+      const content = law.markdown_content ?? law.raw_text
+      resultMap.set(law.id, {
+        type: 'law', id: law.id, title: law.title,
+        category: law.category as LawCategory,
+        ref_no: law.republic_act_no ?? law.executive_order_no ?? undefined,
+        date: law.date_enacted ?? undefined,
+        snippet: extractSnippet(content, query),
+        source_url: law.source_url,
+      })
+      textRankings.push({ id: law.id, score: TEXT_LIMIT - rank })
+    })
+    lawsVecRes.data?.forEach((law: { id: string; title: string; category: string; republic_act_no: string | null; executive_order_no: string | null; date_enacted: string | null; source_url: string; markdown_content: string | null; raw_text: string | null; similarity: number }) => {
+      if (!resultMap.has(law.id)) {
         const content = law.markdown_content ?? law.raw_text
         resultMap.set(law.id, {
           type: 'law', id: law.id, title: law.title,
-          category: law.category,
+          category: law.category as LawCategory,
           ref_no: law.republic_act_no ?? law.executive_order_no ?? undefined,
           date: law.date_enacted ?? undefined,
           snippet: extractSnippet(content, query),
           source_url: law.source_url,
         })
-        textRankings.push({ id: law.id, score: TEXT_LIMIT - rank })
-      })
-
-      // 1-B. 벡터 검색
-      if (embedding) {
-        const { data: lawsVec } = await supabase.rpc('match_laws', {
-          query_embedding: `[${embedding.join(',')}]`,
-          match_count:     VECTOR_LIMIT,
-          match_threshold: 0.3,
-        })
-        lawsVec?.forEach((law: { id: string; title: string; category: string; republic_act_no: string | null; executive_order_no: string | null; date_enacted: string | null; source_url: string; markdown_content: string | null; raw_text: string | null; similarity: number }) => {
-          if (!resultMap.has(law.id)) {
-            const content = law.markdown_content ?? law.raw_text
-            resultMap.set(law.id, {
-              type: 'law', id: law.id, title: law.title,
-              category: law.category as LawCategory,
-              ref_no: law.republic_act_no ?? law.executive_order_no ?? undefined,
-              date: law.date_enacted ?? undefined,
-              snippet: extractSnippet(content, query),
-              source_url: law.source_url,
-            })
-          }
-          vectorRankings.push({ id: law.id, score: law.similarity })
-        })
       }
-    }
+      vectorRankings.push({ id: law.id, score: law.similarity })
+    })
 
-    // ── 2. 판례 검색 ──────────────────────────────────────────
-
-    if (!type || type === 'all' || type === 'jurisprudence') {
-
-      // 2-A. 텍스트 검색
-      const { data: casesText } = await supabase
-        .from('jurisprudence')
-        .select('id, gr_no, title, date_promulgated, ruling, source_url')
-        .or(`title.ilike.%${orQuery}%,ruling.ilike.%${orQuery}%,facts.ilike.%${orQuery}%`)
-        .limit(TEXT_LIMIT)
-
-      casesText?.forEach((c, rank) => {
+    // 2. 판례 (텍스트 → 벡터)
+    casesTextRes.data?.forEach((c: { id: string; gr_no: string; title: string; date_promulgated: string | null; ruling: string | null; source_url: string }, rank: number) => {
+      resultMap.set(c.id, {
+        type: 'jurisprudence', id: c.id, title: c.title,
+        ref_no: c.gr_no,
+        date: c.date_promulgated ?? undefined,
+        snippet: extractSnippet(c.ruling, query),
+        source_url: c.source_url,
+      })
+      textRankings.push({ id: c.id, score: TEXT_LIMIT - rank })
+    })
+    casesVecRes.data?.forEach((c: { id: string; gr_no: string; title: string; date_promulgated: string | null; ruling: string | null; source_url: string; similarity: number }) => {
+      if (!resultMap.has(c.id)) {
         resultMap.set(c.id, {
           type: 'jurisprudence', id: c.id, title: c.title,
           ref_no: c.gr_no,
@@ -156,43 +201,24 @@ export async function GET(request: NextRequest) {
           snippet: extractSnippet(c.ruling, query),
           source_url: c.source_url,
         })
-        textRankings.push({ id: c.id, score: TEXT_LIMIT - rank })
-      })
-
-      // 2-B. 벡터 검색
-      if (embedding) {
-        const { data: casesVec } = await supabase.rpc('match_jurisprudence', {
-          query_embedding: `[${embedding.join(',')}]`,
-          match_count:     VECTOR_LIMIT,
-          match_threshold: 0.3,
-        })
-        casesVec?.forEach((c: { id: string; gr_no: string; title: string; date_promulgated: string | null; ruling: string | null; source_url: string; similarity: number }) => {
-          if (!resultMap.has(c.id)) {
-            resultMap.set(c.id, {
-              type: 'jurisprudence', id: c.id, title: c.title,
-              ref_no: c.gr_no,
-              date: c.date_promulgated ?? undefined,
-              snippet: extractSnippet(c.ruling, query),
-              source_url: c.source_url,
-            })
-          }
-          vectorRankings.push({ id: c.id, score: c.similarity })
-        })
       }
-    }
+      vectorRankings.push({ id: c.id, score: c.similarity })
+    })
 
-    // ── 3. 행정규칙 검색 ──────────────────────────────────────
-
-    if (!type || type === 'all' || type === 'admin_issuance') {
-
-      // 3-A. 텍스트 검색
-      const { data: issuancesText } = await supabase
-        .from('admin_issuances')
-        .select('id, issuing_agency, issuance_type, issuance_no, title, date_issued, source_url, markdown_content')
-        .or(`title.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%`)
-        .limit(Math.floor(TEXT_LIMIT / 2))
-
-      issuancesText?.forEach((item, rank) => {
+    // 3. 행정규칙 (텍스트 → 벡터)
+    issuancesTextRes.data?.forEach((item: { id: string; issuing_agency: string; issuance_no: string | null; title: string; date_issued: string | null; source_url: string; markdown_content: string | null }, rank: number) => {
+      resultMap.set(item.id, {
+        type: 'admin_issuance', id: item.id,
+        title: `[${item.issuing_agency}] ${item.title}`,
+        ref_no: item.issuance_no ?? undefined,
+        date: item.date_issued ?? undefined,
+        snippet: extractSnippet(item.markdown_content, query),
+        source_url: item.source_url,
+      })
+      textRankings.push({ id: item.id, score: TEXT_LIMIT - rank })
+    })
+    issuancesVecRes.data?.forEach((item: { id: string; issuing_agency: string; issuance_no: string | null; title: string; date_issued: string | null; source_url: string; markdown_content: string | null; similarity: number }) => {
+      if (!resultMap.has(item.id)) {
         resultMap.set(item.id, {
           type: 'admin_issuance', id: item.id,
           title: `[${item.issuing_agency}] ${item.title}`,
@@ -201,44 +227,24 @@ export async function GET(request: NextRequest) {
           snippet: extractSnippet(item.markdown_content, query),
           source_url: item.source_url,
         })
-        textRankings.push({ id: item.id, score: TEXT_LIMIT - rank })
-      })
-
-      // 3-B. 벡터 검색
-      if (embedding) {
-        const { data: issuancesVec } = await supabase.rpc('match_admin_issuances', {
-          query_embedding: `[${embedding.join(',')}]`,
-          match_count:     VECTOR_LIMIT,
-          match_threshold: 0.3,
-        })
-        issuancesVec?.forEach((item: { id: string; issuing_agency: string; issuance_no: string | null; title: string; date_issued: string | null; source_url: string; markdown_content: string | null; similarity: number }) => {
-          if (!resultMap.has(item.id)) {
-            resultMap.set(item.id, {
-              type: 'admin_issuance', id: item.id,
-              title: `[${item.issuing_agency}] ${item.title}`,
-              ref_no: item.issuance_no ?? undefined,
-              date: item.date_issued ?? undefined,
-              snippet: extractSnippet(item.markdown_content, query),
-              source_url: item.source_url,
-            })
-          }
-          vectorRankings.push({ id: item.id, score: item.similarity })
-        })
       }
-    }
+      vectorRankings.push({ id: item.id, score: item.similarity })
+    })
 
-    // ── 4. 자치법규(LGU Ordinances) 검색 ─────────────────────
-
-    if (!type || type === 'all' || type === 'lgu_ordinance') {
-
-      // 4-A. 텍스트 검색
-      const { data: lguText } = await supabase
-        .from('lgu_ordinances')
-        .select('id, lgu_name, lgu_type, region, ordinance_no, title, date_enacted, source_url, markdown_content')
-        .or(`title.ilike.%${orQuery}%,ordinance_no.ilike.%${orQuery}%,lgu_name.ilike.%${orQuery}%,markdown_content.ilike.%${orQuery}%`)
-        .limit(Math.floor(TEXT_LIMIT / 2))
-
-      lguText?.forEach((item, rank) => {
+    // 4. 자치법규 (텍스트 → 벡터)
+    lguTextRes.data?.forEach((item: { id: string; lgu_name: string; ordinance_no: string | null; title: string; date_enacted: string | null; source_url: string; markdown_content: string | null }, rank: number) => {
+      resultMap.set(item.id, {
+        type: 'lgu_ordinance', id: item.id,
+        title: `[${item.lgu_name}] ${item.title}`,
+        ref_no: item.ordinance_no ?? undefined,
+        date: item.date_enacted ?? undefined,
+        snippet: extractSnippet(item.markdown_content, query),
+        source_url: item.source_url,
+      })
+      textRankings.push({ id: item.id, score: TEXT_LIMIT - rank })
+    })
+    lguVecRes.data?.forEach((item: { id: string; lgu_name: string; ordinance_no: string | null; title: string; date_enacted: string | null; source_url: string; markdown_content: string | null; similarity: number }) => {
+      if (!resultMap.has(item.id)) {
         resultMap.set(item.id, {
           type: 'lgu_ordinance', id: item.id,
           title: `[${item.lgu_name}] ${item.title}`,
@@ -247,31 +253,9 @@ export async function GET(request: NextRequest) {
           snippet: extractSnippet(item.markdown_content, query),
           source_url: item.source_url,
         })
-        textRankings.push({ id: item.id, score: TEXT_LIMIT - rank })
-      })
-
-      // 4-B. 벡터 검색
-      if (embedding) {
-        const { data: lguVec } = await supabase.rpc('match_lgu_ordinances', {
-          query_embedding: `[${embedding.join(',')}]`,
-          match_count:     VECTOR_LIMIT,
-          match_threshold: 0.3,
-        })
-        lguVec?.forEach((item: { id: string; lgu_name: string; ordinance_no: string | null; title: string; date_enacted: string | null; source_url: string; markdown_content: string | null; similarity: number }) => {
-          if (!resultMap.has(item.id)) {
-            resultMap.set(item.id, {
-              type: 'lgu_ordinance', id: item.id,
-              title: `[${item.lgu_name}] ${item.title}`,
-              ref_no: item.ordinance_no ?? undefined,
-              date: item.date_enacted ?? undefined,
-              snippet: extractSnippet(item.markdown_content, query),
-              source_url: item.source_url,
-            })
-          }
-          vectorRankings.push({ id: item.id, score: item.similarity })
-        })
       }
-    }
+      vectorRankings.push({ id: item.id, score: item.similarity })
+    })
 
     // ── 5. RRF 병합 및 정렬 ───────────────────────────────────
 

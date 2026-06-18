@@ -34,7 +34,11 @@ export async function GET(req: NextRequest) {
       .map(([query, count]) => ({ query, count }))
 
     await recordRateLimit(RATE_CFG, rl)
-    return NextResponse.json({ trending })
+    // F: 7일 인기검색어 집계 — 변동이 느림. Vercel CDN 5분 캐싱(+ 10분 SWR)
+    return NextResponse.json(
+      { trending },
+      { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } },
+    )
   } catch (err) {
     console.error('[/api/trending]', err)
     return NextResponse.json({ trending: [] })
