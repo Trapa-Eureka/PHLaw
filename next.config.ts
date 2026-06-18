@@ -30,10 +30,12 @@ const nextConfig: NextConfig = {
             value: [
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://www.googletagservices.com https://adservice.google.com https://*.adtrafficquality.google",
-              "style-src 'self' 'unsafe-inline'",
+              // 서식(법률 문서) 템플릿이 Google Fonts(IM Fell English, Source Serif)를 @import 로 사용
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "img-src 'self' data: blob: https:",
-              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://*.adtrafficquality.google",
-              "font-src 'self' data:",
+              // fonts.googleapis.com/gstatic.com: 서식 폰트 + PWA 서비스워커(workbox) 폰트 캐싱 fetch 허용
+              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://*.adtrafficquality.google https://fonts.googleapis.com https://fonts.gstatic.com",
+              "font-src 'self' data: https://fonts.gstatic.com",
               "frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google https://www.google.com",
               "frame-ancestors 'self'",
               "base-uri 'self'",
