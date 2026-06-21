@@ -145,7 +145,52 @@ function detectAttack(pathname: string, search: string, userAgent: string): Dete
 
 type GeoInfo = { country?: string; city?: string; region?: string }
 
+// ─────────────────────────────────────────────
+// 유지보수(공사중) 모드 — 자기완결형 503 페이지
+// 외부 리소스(폰트/이미지/JS) 의존 없음 → 어떤 상태에서도 렌더 보장
+// ─────────────────────────────────────────────
+const MAINTENANCE_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PH-Law — Maintenance</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f9fafb;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:24px}
+  .card{max-width:480px;width:100%;text-align:center;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:48px 32px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .badge{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#1e3a5f;background:#eef2f7;padding:6px 12px;border-radius:999px;margin-bottom:20px}
+  h1{font-size:22px;font-weight:700;margin-bottom:12px}
+  p{font-size:15px;line-height:1.6;color:#4b5563}
+  .brand{margin-top:28px;font-size:13px;color:#9ca3af}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">⚙️ Scheduled Maintenance</div>
+    <h1>We&rsquo;ll be back soon</h1>
+    <p>We&rsquo;re making some improvements and will be back soon. Thank you for your patience.</p>
+    <div class="brand">PH-Law &mdash; Philippine Laws, Cases &amp; Issuances</div>
+  </div>
+</body>
+</html>`
+
 export async function proxy(request: NextRequest) {
+  // ── 유지보수 모드 (Vercel 환경변수 MAINTENANCE=1) ──────────────
+  // 켜면 모든 요청에 503 공사중 페이지 반환, 끄면(미설정/그 외 값) 정상.
+  // env만 바꿔 재배포하면 즉시 on/off — 코드 변경 불필요.
+  // no-store: 503을 캐시하지 않으므로 토글 해제 시 즉시 정상 복귀.
+  if (process.env.MAINTENANCE === '1') {
+    return new NextResponse(MAINTENANCE_HTML, {
+      status: 503,
+      headers: {
+        'Content-Type':  'text/html; charset=utf-8',
+        'Retry-After':   '3600',
+        'Cache-Control': 'no-store, must-revalidate',
+      },
+    })
+  }
+
   const { pathname, search } = request.nextUrl
 
   // 정적 파일, Next.js 내부 경로 제외 (API는 공격 감지 포함)
