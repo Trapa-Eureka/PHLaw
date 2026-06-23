@@ -237,9 +237,11 @@ export default async function AccountPage() {
             <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
               <Lightbulb className="w-8 h-8 text-gray-300 mx-auto mb-3" />
               <p className="text-sm text-gray-400 mb-4">No questions asked yet.</p>
+              {/* 임시 숨김: /ask (복구 시 주석 해제)
               <Link href="/ask" className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline">
                 Ask a legal question →
               </Link>
+              */}
             </div>
           ) : (
             <div className="space-y-3">

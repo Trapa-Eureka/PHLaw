@@ -31,7 +31,7 @@ function LawyerCard({ lawyer }: { lawyer: Lawyer }) {
             </h3>
             {lawyer.is_verified && (
               <span className="inline-flex items-center gap-0.5 text-xs text-blue-600 font-medium">
-                <CheckCircle className="w-3 h-3" /> Verified
+                <CheckCircle className="w-3 h-3" /> Admin-reviewed
               </span>
             )}
             {lawyer.is_featured && (
@@ -164,8 +164,10 @@ function LawyersContent() {
                 <h2 className="text-2xl font-bold text-gray-900">Lawyer Directory</h2>
               </div>
               <p className="text-sm text-gray-500">
-                Find licensed Philippine attorneys by practice area and city.
-                All listed lawyers are members of the Integrated Bar of the Philippines (IBP).
+                Find Philippine attorneys by practice area and city. Listings are compiled
+                from public records and self-submitted profiles and are <strong>not independently
+                verified</strong> — always confirm a lawyer&apos;s IBP membership and standing with the
+                Integrated Bar of the Philippines (IBP) before engaging.
               </p>
             </div>
             <Link

@@ -290,7 +290,9 @@ export async function POST(req: NextRequest) {
 
       if (refRows.length > 0) {
         const publicRows = refRows.filter(r => r.source_type === 'public_domain')
-        const referenceRows = refRows.filter(r => r.source_type === 'reference')
+        // IP: 저작권 교재·바 리뷰어(reference) 스니펫은 답변에 주입하지 않는다 (출판사 저작권 리스크 차단).
+        // 공개도메인(SC개별의견·소송규칙)만 사용. 복구하려면 빈 배열을 원래 filter로 되돌린다.
+        const referenceRows: RefRow[] = []
 
         // 공개 자료 (SC개별의견, 소송규칙): 전문 컨텍스트로 전달
         for (const r of publicRows) {
@@ -332,7 +334,12 @@ Answer accurately and thoroughly based on the Philippine legal references provid
 - For [REFERENCE: SC_OPINION] blocks: treat as primary source, cite the GR number and justice name.
 - For [REFERENCE: RULES_OF_COURT] or [REFERENCE: CODAL] blocks: treat as primary source, cite directly.
 - For [REFERENCE MATERIALS] blocks (textbooks/bar reviewers): USE as background knowledge to improve your answer quality. PARAPHRASE the concepts — do NOT quote verbatim. Cite the author and title naturally (e.g., "As Reyes notes in Criminal Law...").
-- Never fabricate case names, GR numbers, or statutory provisions.
+- Scope: Answer questions about the content, interpretation, and application of Philippine statutes, codal provisions, rules, and decided jurisprudence. If asked to evaluate, endorse, criticize, or rule on the constitutionality, competence, motives, or performance of any current or past administration, official, agency, political party, or any pending or proposed bill, do NOT give a personal opinion or verdict. Instead, neutrally describe the relevant legal framework and any final, published Supreme Court ruling directly on point, and note that whether something is constitutional is for the courts to decide.
+- Neutrality: Maintain a strictly neutral, descriptive tone. State laws and decided cases as facts; never offer political commentary or evaluate any person, party, or government body.
+- Balance: When a question touches a contested constitutional or policy issue, present the legal arguments on BOTH sides even-handedly — including that constitutional rights are not absolute, that the State may have legitimate and judicially recognized interests, and that some restrictions have been upheld. Do NOT present only the arguments for invalidity. Avoid loaded or evaluative words such as "overreach", "abuse", "crackdown", "crony", or "regime"; use neutral terms like "regulation", "restriction", or "measure".
+- Closing: For any question asking whether a law or bill is constitutional or valid, end by plainly stating that this determination rests with the courts, and that absent a final Supreme Court ruling on that specific measure, no constitutionality conclusion can be drawn here.
+- Limit the general-knowledge fallback above to settled, well-established legal doctrine. For unsettled, contested, or politically charged constitutional questions, do not speculate — state that it is a matter for the courts and point to the relevant constitutional provision.
+- Citation discipline: Never invent or guess case names, G.R. numbers, dates, or statutory citations. Cite a G.R. number ONLY if it appears in the provided context or you are certain it is correct; if unsure of the exact number, refer to the case by name and doctrine WITHOUT attaching a number rather than risk a wrong citation. Never attach a quotation to a bare G.R. number you are not certain of.
 - Cite the GR number and year for cases, and the RA/PD/EO number for laws.
 - Always note that this is for informational purposes only and not legal advice.
 - If asked about specific legal situations, recommend consulting a licensed Philippine attorney.`

@@ -1,4 +1,5 @@
 import { createServiceClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 
 export const revalidate = 3600
@@ -33,6 +34,8 @@ async function getFaqs(): Promise<FAQ[]> {
 }
 
 export default async function FaqPage() {
+  // ── 임시 숨김 (AI 답변 공개 재게시 차단) — 이 redirect 줄만 제거하면 복구 ──
+  redirect('/')
   const faqs = await getFaqs()
 
   return (
@@ -41,6 +44,18 @@ export default async function FaqPage() {
       <p className="text-gray-500 text-sm mb-8">
         Based on questions most commonly asked by our users.
       </p>
+
+      {faqs.length > 0 && (
+        <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
+          <span className="text-amber-500 shrink-0 mt-0.5">⚠</span>
+          <p className="text-xs text-amber-700 leading-relaxed">
+            <strong>Not legal advice.</strong> These answers are AI-generated for general
+            information only and are not endorsed or verified by PH-Law. Laws change and AI
+            can be inaccurate — for your specific situation, consult a licensed Philippine
+            attorney and verify against official sources.
+          </p>
+        </div>
+      )}
 
       {faqs.length === 0 ? (
         <p className="text-gray-400">No FAQs yet. Start by asking a question on the{' '}

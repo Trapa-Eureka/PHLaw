@@ -175,6 +175,13 @@ const MAINTENANCE_HTML = `<!DOCTYPE html>
 </body>
 </html>`
 
+// ── 임시 숨김 기능 (재오픈 결정 전까지 비활성) ───────────────────────────────
+// 유지 코어(검색/법령·판례 열람/Dictionary/Literacy/Bar/Newsletter/Terms·Privacy·Contact)만 남기고
+// Lawyer Directory / Contract Review / Compliance / Legal Forms / Ask / FAQ 를 라우트 레벨에서 차단.
+// 페이지 → 홈 리다이렉트, API → 404. 두 배열을 비우면 즉시 전체 복구.
+const HIDDEN_PAGE_PREFIXES = ['/lawyers', '/contract-review', '/compliance', '/forms', '/ask', '/faq', '/bar', '/dictionary', '/learn']
+const HIDDEN_API_PREFIXES  = ['/api/lawyers', '/api/contract-review', '/api/compliance', '/api/ask']
+
 export async function proxy(request: NextRequest) {
   // ── 유지보수 모드 (Vercel 환경변수 MAINTENANCE=1) ──────────────
   // 켜면 모든 요청에 503 공사중 페이지 반환, 끄면(미설정/그 외 값) 정상.
@@ -200,6 +207,14 @@ export async function proxy(request: NextRequest) {
     /\.\w+$/.test(pathname)
   ) {
     return NextResponse.next()
+  }
+
+  // ── 임시 숨김 라우트 차단 (페이지 → 홈, API → 404) ──
+  if (HIDDEN_PAGE_PREFIXES.some(p => pathname === p || pathname.startsWith(p + '/'))) {
+    return NextResponse.redirect(new URL('/', request.url))
+  }
+  if (HIDDEN_API_PREFIXES.some(p => pathname === p || pathname.startsWith(p + '/'))) {
+    return NextResponse.json({ error: 'This feature is temporarily unavailable.' }, { status: 404 })
   }
 
   // ── /account 인증 보호 ───────────────────────────────

@@ -79,7 +79,7 @@ export default async function LawyerProfilePage({ params }: { params: Promise<{ 
               <div className="flex items-center justify-center gap-2 mt-2 flex-wrap">
                 {l.is_verified && (
                   <span className="inline-flex items-center gap-1 text-xs text-blue-600 font-medium">
-                    <CheckCircle className="w-3.5 h-3.5" /> IBP Verified
+                    <CheckCircle className="w-3.5 h-3.5" /> Admin-reviewed
                   </span>
                 )}
                 {l.is_featured && (
@@ -189,9 +189,11 @@ export default async function LawyerProfilePage({ params }: { params: Promise<{ 
             {/* Disclaimer */}
             <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
               <p className="text-xs text-amber-700 leading-relaxed">
-                <strong>Disclaimer:</strong> PH-Law does not endorse or guarantee the services of any listed attorney.
-                This directory is for informational purposes only. Always verify a lawyer's credentials with the
-                Integrated Bar of the Philippines (IBP) before engaging their services.
+                <strong>Disclaimer:</strong> PH-Law does not endorse, verify, or guarantee any listed attorney.
+                Listings are compiled from public court records and self-submitted profiles and are not independently
+                verified. This directory is for informational purposes only — always confirm a lawyer&apos;s credentials
+                and active IBP membership directly with the Integrated Bar of the Philippines (IBP) before engaging.
+                If you are a listed attorney and wish to correct or remove your profile, email 1982gaya@gmail.com.
               </p>
             </div>
 

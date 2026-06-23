@@ -174,7 +174,7 @@ export default function HowToUsePage() {
           </div>
         </section>
 
-        {/* ── AI Q&A ───────────────────────────────────────── */}
+        {/* ── AI Q&A — 임시 숨김 (/ask 비활성). 복구 시 아래 section 주석 해제 ──
         <section className="mb-10">
           <SectionHeader icon={Sparkles} title="AI Legal Q&A" />
           <p className="text-sm text-gray-600 mb-3">
@@ -196,6 +196,7 @@ export default function HowToUsePage() {
           </div>
           <p className="text-xs text-gray-400">For informational purposes only — not legal advice. Consult a licensed Philippine attorney for specific matters.</p>
         </section>
+        ── */}
 
         {/* ── Legal Forms ──────────────────────────────────── */}
         <section className="mb-10">
