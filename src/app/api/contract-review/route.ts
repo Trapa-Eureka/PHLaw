@@ -447,20 +447,7 @@ async function analyzeContractImage(buffer: Buffer, ext: string): Promise<Review
 STEP 1: Extract ALL readable text from the image (OCR).
 STEP 2: Analyze the extracted text for risky, unfair, or problematic clauses under Philippine law (Civil Code, Labor Code, Consumer Act RA 7394, etc.).
 
-Respond with ONLY a valid JSON object in this exact format (no markdown, no explanation outside JSON):
-{
-  "summary": "2-3 sentence overall assessment of this contract",
-  "overallRisk": "high" | "medium" | "low",
-  "extractedText": "the full text you OCR'd from the image (up to 8000 chars)",
-  "riskItems": [
-    {
-      "severity": "high" | "medium" | "low",
-      "clause": "exact short quote from the contract (max 150 chars)",
-      "issue": "what is problematic about this clause under Philippine law",
-      "recommendation": "what the reviewing party should negotiate or change"
-    }
-  ]
-}
+Report your analysis by calling the ${REVIEW_TOOL_NAME} tool.
 
 Rules:
 - Identify 3 to 10 risk items. Focus on the most important ones.
@@ -468,12 +455,15 @@ Rules:
 - severity "medium" = clause that is unfair but not immediately dangerous
 - severity "low" = clause worth noting but not critical
 - Be specific to Philippine law where applicable
-- If the image is unreadable or not a contract, set overallRisk to "low", riskItems to [], extractedText to "", and explain in summary`
+- Put the full text you OCR'd from the image (up to 8000 chars) in extractedText.
+- If the image is unreadable or not a contract, set overallRisk to "low", riskItems to [], extractedText to "", and explain in summary.`
 
   const msg = await anthropic.messages.create({
-    model:      'claude-sonnet-4-6',
-    max_tokens: 6000,   // extractedText(~8000 chars) 포함으로 증가
-    messages:   [{
+    model:       'claude-sonnet-4-6',
+    max_tokens:  6000,   // extractedText(~8000 chars) 포함으로 증가
+    tools:       [IMAGE_REVIEW_TOOL],
+    tool_choice: { type: 'tool', name: REVIEW_TOOL_NAME },
+    messages:    [{
       role: 'user',
       content: [
         {
@@ -485,43 +475,68 @@ Rules:
     }],
   })
 
-  const raw = (msg.content[0] as { type: string; text: string }).text.trim()
-  const parsed = parseAiJson(raw)
+  const parsed = extractReview(msg)
   return { ...parsed, charCount: -1 }  // -1 = image OCR analysis
 }
 
-// ─── AI JSON response parser (shared) ────────────────────────────────────────
+// ─── Structured output via tool use ──────────────────────────────────────────
+// 모델이 자유 텍스트로 JSON을 생성하지 않고 tool 입력(파싱된 객체)으로 반환하게 하여,
+// extractedText 안의 미이스케이프 따옴표(예: ("Agreement"))로 JSON이 깨지던 문제를
+// 원천 차단한다. SDK가 tool 입력을 파싱해 주므로 JSON.parse 단계 자체가 사라진다.
+const REVIEW_TOOL_NAME = 'submit_contract_review'
 
-function parseAiJson(raw: string): Omit<ReviewResult, 'charCount'> {
-  // 1) Remove markdown code fences
-  let clean = raw
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/```\s*$/i, '')
-    .trim()
+const RISK_ITEMS_SCHEMA = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: {
+      severity:       { type: 'string', enum: ['high', 'medium', 'low'] },
+      clause:         { type: 'string', description: 'Exact short quote from the contract (max ~150 chars)' },
+      issue:          { type: 'string', description: 'What is problematic about this clause under Philippine law' },
+      recommendation: { type: 'string', description: 'What the reviewing party should negotiate or change' },
+    },
+    required: ['severity', 'clause', 'issue', 'recommendation'],
+  },
+}
 
-  // 2) Extract first { … last }
-  const firstBrace = clean.indexOf('{')
-  const lastBrace  = clean.lastIndexOf('}')
-  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-    clean = clean.slice(firstBrace, lastBrace + 1)
+function buildReviewTool(withExtractedText: boolean): Anthropic.Tool {
+  const properties: Record<string, unknown> = {
+    summary:     { type: 'string', description: '2-3 sentence overall assessment of this contract' },
+    overallRisk: { type: 'string', enum: ['high', 'medium', 'low'] },
+    riskItems:   RISK_ITEMS_SCHEMA,
   }
-
-  // 3) Parse JSON
-  let parsed: Omit<ReviewResult, 'charCount'>
-  try {
-    parsed = JSON.parse(clean) as Omit<ReviewResult, 'charCount'>
-  } catch (parseErr) {
-    console.error('JSON parse failed. Raw response:\n', raw)
-    throw parseErr
+  if (withExtractedText) {
+    properties.extractedText = { type: 'string', description: "Full text OCR'd from the image (up to 8000 chars)" }
   }
+  return {
+    name: REVIEW_TOOL_NAME,
+    description: 'Submit the structured contract risk review.',
+    input_schema: { type: 'object', properties, required: ['summary', 'overallRisk', 'riskItems'] },
+  }
+}
 
-  // 4) Defaults
-  if (!parsed.summary)     parsed.summary     = 'Unable to generate summary.'
-  if (!parsed.overallRisk) parsed.overallRisk = 'low'
-  if (!Array.isArray(parsed.riskItems)) parsed.riskItems = []
+const TEXT_REVIEW_TOOL  = buildReviewTool(false)
+const IMAGE_REVIEW_TOOL = buildReviewTool(true)
 
-  return parsed
+const RISK_LEVELS = ['high', 'medium', 'low'] as const
+type RiskLevel = typeof RISK_LEVELS[number]
+
+// 강제된 tool_choice 응답에서 tool 입력을 꺼내 안전한 기본값과 함께 정규화한다.
+function extractReview(msg: Anthropic.Message): Omit<ReviewResult, 'charCount'> {
+  const block = msg.content.find(
+    (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use' && b.name === REVIEW_TOOL_NAME,
+  )
+  if (!block) throw new Error('AI response did not include a contract review tool call')
+
+  const input = block.input as {
+    summary?: unknown; overallRisk?: unknown; riskItems?: unknown; extractedText?: unknown
+  }
+  return {
+    summary:       typeof input.summary === 'string' && input.summary ? input.summary : 'Unable to generate summary.',
+    overallRisk:   RISK_LEVELS.includes(input.overallRisk as RiskLevel) ? (input.overallRisk as RiskLevel) : 'low',
+    riskItems:     Array.isArray(input.riskItems) ? (input.riskItems as RiskItem[]) : [],
+    extractedText: typeof input.extractedText === 'string' ? input.extractedText : undefined,
+  }
 }
 
 // ─── Claude text analysis ────────────────────────────────────────────────────
@@ -536,19 +551,7 @@ CONTRACT TEXT:
 ${truncated}
 """
 
-Respond with ONLY a valid JSON object in this exact format (no markdown, no explanation outside JSON):
-{
-  "summary": "2-3 sentence overall assessment of this contract",
-  "overallRisk": "high" | "medium" | "low",
-  "riskItems": [
-    {
-      "severity": "high" | "medium" | "low",
-      "clause": "exact short quote from the contract (max 150 chars)",
-      "issue": "what is problematic about this clause under Philippine law",
-      "recommendation": "what the reviewing party should negotiate or change"
-    }
-  ]
-}
+Report your analysis by calling the ${REVIEW_TOOL_NAME} tool.
 
 Rules:
 - Identify 3 to 10 risk items. Focus on the most important ones.
@@ -556,16 +559,17 @@ Rules:
 - severity "medium" = clause that is unfair but not immediately dangerous
 - severity "low" = clause worth noting but not critical
 - Be specific to Philippine law where applicable
-- If the text is not a contract, set overallRisk to "low" and riskItems to [] and note it in summary`
+- If the text is not a contract, set overallRisk to "low" and riskItems to [] and note it in summary.`
 
   const msg = await anthropic.messages.create({
-    model:      'claude-sonnet-4-6',
-    max_tokens: 4096,
-    messages:   [{ role: 'user', content: prompt }],
+    model:       'claude-sonnet-4-6',
+    max_tokens:  4096,
+    tools:       [TEXT_REVIEW_TOOL],
+    tool_choice: { type: 'tool', name: REVIEW_TOOL_NAME },
+    messages:    [{ role: 'user', content: prompt }],
   })
 
-  const raw = (msg.content[0] as { type: string; text: string }).text.trim()
-  const parsed = parseAiJson(raw)
+  const parsed = extractReview(msg)
   return { ...parsed, charCount: text.length }
 }
 

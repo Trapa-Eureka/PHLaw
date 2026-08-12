@@ -49,6 +49,38 @@ function extractRefKey(text: string): string | null {
   return `${prefix} ${m[2]}`
 }
 
+// ─── Structured output via tool use ──────────────────────────────────────────
+// 모델이 자유 텍스트 JSON 대신 tool 입력(파싱된 객체)으로 반환하므로 JSON.parse·정규식
+// 복구가 불필요하고, 문자열 내 미이스케이프 문자로 응답이 깨지지 않는다.
+const COMPLIANCE_TOOL_NAME = 'submit_compliance_assessment'
+
+const COMPLIANCE_TOOL: Anthropic.Tool = {
+  name: COMPLIANCE_TOOL_NAME,
+  description: 'Submit the Philippine business compliance assessment.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      status:  { type: 'string', enum: ['compliant', 'review', 'risk'], description: 'Overall assessment' },
+      summary: { type: 'string', description: '2-3 sentence overall assessment' },
+      areas: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            area:    { type: 'string', description: 'Area name (e.g. Foreign Ownership / FINL, Corporate Registration)' },
+            status:  { type: 'string', enum: ['ok', 'warning', 'issue'] },
+            details: { type: 'string', description: 'Specific requirement or concern under Philippine law' },
+          },
+          required: ['area', 'status', 'details'],
+        },
+      },
+      recommendations: { type: 'array', items: { type: 'string' }, description: 'Concrete Philippine compliance steps' },
+      keyLaws:         { type: 'array', items: { type: 'string' }, description: 'Cited laws, e.g. "RA 11232 — Revised Corporation Code"' },
+    },
+    required: ['status', 'summary', 'areas', 'recommendations', 'keyLaws'],
+  },
+}
+
 // ─── Route handler ────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
@@ -156,24 +188,7 @@ Business Profile:
 
 ${ragContext ? `RELEVANT PHILIPPINE LAWS:\n${ragContext}\n\n` : ''}Assess compliance for this Philippine business scenario. Apply: Revised Corporation Code (RA 11232), Foreign Investments Act (RA 7042 as amended by RA 8179), current Foreign Investment Negative List (FINL), Anti-Dummy Law, Retail Trade Liberalization Act (RA 11595), Labor Code (PD 442), NIRC/BIR regulations, Local Government Code (RA 7160), and any relevant industry-specific laws.
 
-Your response MUST start with { and end with }. No markdown fences, no explanation before or after. Output ONLY this JSON object:
-{
-  "status": "review",
-  "summary": "2-3 sentence overall assessment of this business scenario",
-  "areas": [
-    {
-      "area": "Area name (e.g., Foreign Ownership / FINL, Corporate Registration, Tax Compliance)",
-      "status": "ok",
-      "details": "Specific requirement or concern under Philippine law"
-    }
-  ],
-  "recommendations": [
-    "Specific actionable step in the Philippines (e.g., Register with SEC, Obtain Mayor's Permit)"
-  ],
-  "keyLaws": [
-    "RA XXXX — Law Name"
-  ]
-}
+Report your assessment by calling the ${COMPLIANCE_TOOL_NAME} tool.
 
 Rules:
 - "status" at the top level must be exactly one of: compliant, review, or risk (no other values)
@@ -184,54 +199,23 @@ Rules:
 - compliant = standard requirements apply, no red flags identified
 - If any foreign ownership is involved, ALWAYS assess against the Foreign Investment Negative List (FINL)
 - Recommendations must be concrete Philippine compliance steps (registration, permits, capitalization)
-- keyLaws: cite actual RA numbers or Presidential Decree numbers
-- Output must be valid JSON — no trailing commas, no comments, no extra text outside the JSON object`
+- keyLaws: cite actual RA numbers or Presidential Decree numbers`
 
     const msg = await anthropic.messages.create({
-      model:      'claude-sonnet-4-6',
-      max_tokens: 4096,
-      messages:   [{ role: 'user', content: prompt }],
+      model:       'claude-sonnet-4-6',
+      max_tokens:  4096,
+      tools:       [COMPLIANCE_TOOL],
+      tool_choice: { type: 'tool', name: COMPLIANCE_TOOL_NAME },
+      messages:    [{ role: 'user', content: prompt }],
     })
 
-    const raw = (msg.content[0] as { type: string; text: string }).text.trim()
+    // 강제된 tool_choice → tool 입력(파싱된 객체)을 그대로 사용. JSON.parse 불필요.
+    const block = msg.content.find(
+      (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use' && b.name === COMPLIANCE_TOOL_NAME,
+    )
+    if (!block) throw new Error('AI response did not include a compliance tool call')
 
-    // Robust JSON parsing — anchor on "status" key to avoid false-positive braces
-    let clean = raw
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/```\s*$/i, '')
-      .trim()
-
-    // Find the JSON object using "status" as an anchor (always present in our schema)
-    const statusIdx = clean.indexOf('"status"')
-    if (statusIdx !== -1) {
-      const braceStart = clean.lastIndexOf('{', statusIdx)
-      const braceEnd   = clean.lastIndexOf('}')
-      if (braceStart !== -1 && braceEnd > braceStart) {
-        clean = clean.slice(braceStart, braceEnd + 1)
-      }
-    } else {
-      // Fallback: first { to last }
-      const firstBrace = clean.indexOf('{')
-      const lastBrace  = clean.lastIndexOf('}')
-      if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-        clean = clean.slice(firstBrace, lastBrace + 1)
-      }
-    }
-
-    // Repair common JSON issues before parsing
-    clean = clean
-      .replace(/,(\s*[}\]])/g, '$1')   // trailing commas
-      .replace(/[\u0000-\u001F\u007F]/g, ' ')  // control chars that break JSON
-
-    let claude: ClaudeResult
-    try {
-      claude = JSON.parse(clean) as ClaudeResult
-    } catch (parseErr) {
-      console.error('[compliance] JSON parse failed. Raw response:\n', raw)
-      console.error('[compliance] Cleaned string:\n', clean)
-      throw parseErr
-    }
+    const claude = block.input as ClaudeResult
 
     // Defaults
     if (!claude.summary)                       claude.summary         = 'Unable to generate compliance assessment.'

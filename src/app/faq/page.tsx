@@ -1,5 +1,4 @@
 import { createServiceClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
 import Link from 'next/link'
 
 export const revalidate = 3600
@@ -34,8 +33,6 @@ async function getFaqs(): Promise<FAQ[]> {
 }
 
 export default async function FaqPage() {
-  // ── 임시 숨김 (AI 답변 공개 재게시 차단) — 이 redirect 줄만 제거하면 복구 ──
-  redirect('/')
   const faqs = await getFaqs()
 
   return (

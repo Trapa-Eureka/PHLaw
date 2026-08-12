@@ -1,8 +1,5 @@
 "use client";
 
-// ── 임시 숨김 (정치 환경 안정 시 복구) ───────────────────────────────
-// 이 import 와 AskPage() 첫 줄의 redirect("/") 만 제거하면 원복됨.
-import { redirect } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -51,7 +48,6 @@ const EXAMPLE_QUESTIONS = [
 ];
 
 export default function AskPage() {
-  redirect("/"); // 임시 숨김 — 이 줄 제거 시 복구
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [answerRefId, setAnswerRefId] = useState<string | null>(null);

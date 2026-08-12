@@ -214,7 +214,7 @@ export default async function ComplianceHistoryPage({
             </div>
           )}
 
-          {/* CTA */}
+          {/* 변호사 디렉토리 임시 숨김 — 재오픈 시 아래 블록 주석 해제.
           <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-semibold text-blue-900">Need legal advice?</p>
@@ -229,6 +229,7 @@ export default async function ComplianceHistoryPage({
               Find a Lawyer →
             </Link>
           </div>
+          */}
 
           <Link
             href="/compliance"

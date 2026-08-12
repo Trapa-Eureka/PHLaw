@@ -13,20 +13,31 @@ export interface QuizQuestion {
   explanation:  string
 }
 
-// ── JSON 정제 (enrich와 동일 로직) ──────────────────────────────────────────
-function repairJson(raw: string): string {
-  let s = raw
-  s = s.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim()
-  const fb = s.indexOf('{'), lb = s.lastIndexOf('}')
-  if (fb !== -1 && lb !== -1) s = s.slice(fb, lb + 1)
-  s = s.replace(/"(?:[^"\\]|\\.)*"/g, m => m.replace(/[\n\r\t]/g, ' '))
-  s = s.replace(/([}\]"0-9true false null])(\s*\n\s*)([{["0-9a-zA-Z_])/g,
-    (_, a, ws, b) => {
-      if (a.endsWith(',')) return a + ws + b
-      return a + ',' + ws + b
-    }
-  )
-  return s
+// ── Structured output via tool use ───────────────────────────────────────────
+const QUIZ_TOOL_NAME = 'submit_quiz'
+
+const QUIZ_TOOL: Anthropic.Tool = {
+  name: QUIZ_TOOL_NAME,
+  description: 'Submit a 5-question multiple-choice comprehension quiz.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      quiz: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            question:     { type: 'string' },
+            options:      { type: 'array', items: { type: 'string' }, description: 'Exactly 4 answer options' },
+            correctIndex: { type: 'integer', description: 'Index (0-3) of the correct option' },
+            explanation:  { type: 'string', description: 'Why the correct answer is correct' },
+          },
+          required: ['question', 'options', 'correctIndex', 'explanation'],
+        },
+      },
+    },
+    required: ['quiz'],
+  },
 }
 
 export async function POST(req: NextRequest) {
@@ -58,44 +69,30 @@ DOCUMENT TEXT:
 ${text}
 """
 
-Create exactly 5 multiple-choice questions testing understanding of this document's actual content.
-
-Respond ONLY with minified valid JSON (no markdown, no extra text):
-{"quiz":[{"question":"Question text","options":["A","B","C","D"],"correctIndex":0,"explanation":"Why correct"}]}
+Create exactly 5 multiple-choice questions testing understanding of this document's actual content, then submit them by calling the ${QUIZ_TOOL_NAME} tool.
 
 Rules:
 - Exactly 5 questions, each with exactly 4 options
 - correctIndex is 0–3
 - Questions test real comprehension of rights, obligations, terms, deadlines
 - Explanations reference the specific clause where possible
-- Mix difficulty: 2 straightforward, 2 moderate, 1 nuanced
-- Output ONLY the JSON object. No newlines inside string values. No trailing commas.`
+- Mix difficulty: 2 straightforward, 2 moderate, 1 nuanced`
 
     const msg = await anthropic.messages.create({
-      model:      'claude-sonnet-4-5',
-      max_tokens: 4096,
-      messages:   [{ role: 'user', content: prompt }],
+      model:       'claude-sonnet-4-5',
+      max_tokens:  4096,
+      tools:       [QUIZ_TOOL],
+      tool_choice: { type: 'tool', name: QUIZ_TOOL_NAME },
+      messages:    [{ role: 'user', content: prompt }],
     })
 
-    const raw   = (msg.content[0] as { type: string; text: string }).text.trim()
-    const clean = repairJson(raw)
+    const block = msg.content.find(
+      (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use' && b.name === QUIZ_TOOL_NAME,
+    )
+    if (!block) throw new Error('AI response did not include quiz tool call')
+    const input = block.input as { quiz?: QuizQuestion[] }
 
-    let parsed: { quiz: QuizQuestion[] }
-    try {
-      parsed = JSON.parse(clean) as { quiz: QuizQuestion[] }
-    } catch (parseErr) {
-      const posMatch = (parseErr as SyntaxError).message.match(/position (\d+)/)
-      if (posMatch) {
-        const p = parseInt(posMatch[1])
-        console.error('[quiz] JSON parse error at pos', p,
-          '| context:', JSON.stringify(clean.slice(Math.max(0, p - 80), p + 80)))
-      } else {
-        console.error('[quiz] JSON raw:', raw.slice(0, 500))
-      }
-      throw parseErr
-    }
-
-    if (!Array.isArray(parsed.quiz)) parsed.quiz = []
+    const parsed = { quiz: Array.isArray(input.quiz) ? input.quiz : [] }
 
     return NextResponse.json(parsed)
   } catch (err) {

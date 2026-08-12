@@ -24,31 +24,43 @@ export interface EnrichResult {
   keyQuestions: string[]
 }
 
-// ── JSON 정제: 모델이 생성한 malformed JSON 복구 ──────────────────────────────
-function repairJson(raw: string): string {
-  let s = raw
+// ── Structured output via tool use ───────────────────────────────────────────
+// 모델이 tool 입력으로 구조화 데이터를 반환하므로 JSON.parse / 정규식 복구가 불필요하다.
+const ENRICH_TOOL_NAME = 'submit_enrichment'
 
-  // 1) 마크다운 코드 펜스 제거
-  s = s.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim()
-
-  // 2) 첫 { ~ 마지막 } 추출
-  const fb = s.indexOf('{'), lb = s.lastIndexOf('}')
-  if (fb !== -1 && lb !== -1) s = s.slice(fb, lb + 1)
-
-  // 3) JSON 문자열 내 리터럴 줄바꿈·탭 → 공백 (가장 흔한 실패 원인)
-  s = s.replace(/"(?:[^"\\]|\\.)*"/g, m => m.replace(/[\n\r\t]/g, ' '))
-
-  // 4) 배열/객체 내 누락된 쉼표 복구:
-  //    } 또는 ] 또는 "값" 다음 줄에 { 또는 " 또는 [ 또는 숫자가 오면 쉼표 삽입
-  s = s.replace(/([}\]"0-9true false null])(\s*\n\s*)([{["0-9a-zA-Z_])/g,
-    (_, a, ws, b) => {
-      // 이미 쉼표가 있으면 삽입 안 함
-      if (a.endsWith(',')) return a + ws + b
-      return a + ',' + ws + b
-    }
-  )
-
-  return s
+const ENRICH_TOOL: Anthropic.Tool = {
+  name: ENRICH_TOOL_NAME,
+  description: 'Submit plain-English reading guidance for the document.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      readingGuide: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            order:   { type: 'integer', description: 'Priority order, 1 = most important' },
+            section: { type: 'string', description: 'Section name' },
+            why:     { type: 'string', description: 'Why this section matters, in plain English' },
+          },
+          required: ['order', 'section', 'why'],
+        },
+      },
+      glossary: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            term:       { type: 'string' },
+            definition: { type: 'string', description: 'Plain-English meaning' },
+          },
+          required: ['term', 'definition'],
+        },
+      },
+      keyQuestions: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['readingGuide', 'glossary', 'keyQuestions'],
+  },
 }
 
 export async function POST(req: NextRequest) {
@@ -83,46 +95,35 @@ DOCUMENT TEXT:
 ${text}
 """
 
-Provide plain-English guidance. Respond ONLY with minified valid JSON (no markdown, no extra text):
-{"readingGuide":[{"order":1,"section":"Section name","why":"Why this matters"}],"glossary":[{"term":"Term","definition":"Plain-English meaning"}],"keyQuestions":["Critical question the reader must verify"]}
+Provide plain-English guidance by calling the ${ENRICH_TOOL_NAME} tool.
 
 Rules:
 - readingGuide: 3-5 items ordered by priority (most important first)
 - glossary: 5-10 difficult legal/technical terms actually found IN this document
 - keyQuestions: 3-5 critical questions the reader must answer themselves
 - All in plain English, no jargon in explanations
-- Be specific to this document's actual content
-- Output ONLY the JSON object. No newlines inside string values. No trailing commas.`
+- Be specific to this document's actual content`
 
     const msg = await anthropic.messages.create({
-      model:      'claude-sonnet-4-5',
-      max_tokens: 4096,
-      messages:   [{ role: 'user', content: prompt }],
+      model:       'claude-sonnet-4-5',
+      max_tokens:  4096,
+      tools:       [ENRICH_TOOL],
+      tool_choice: { type: 'tool', name: ENRICH_TOOL_NAME },
+      messages:    [{ role: 'user', content: prompt }],
     })
 
-    const raw   = (msg.content[0] as { type: string; text: string }).text.trim()
-    const clean = repairJson(raw)
+    const block = msg.content.find(
+      (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use' && b.name === ENRICH_TOOL_NAME,
+    )
+    if (!block) throw new Error('AI response did not include enrichment tool call')
+    const input = block.input as Partial<EnrichResult>
 
-    let parsed: EnrichResult
-    try {
-      parsed = JSON.parse(clean) as EnrichResult
-    } catch (parseErr) {
-      // 실패 시 에러 위치 주변 context 출력 (디버깅용)
-      const posMatch = (parseErr as SyntaxError).message.match(/position (\d+)/)
-      if (posMatch) {
-        const p = parseInt(posMatch[1])
-        console.error('[enrich] JSON parse error at pos', p,
-          '| context:', JSON.stringify(clean.slice(Math.max(0, p - 80), p + 80)))
-      } else {
-        console.error('[enrich] JSON raw:', raw.slice(0, 500))
-      }
-      throw parseErr
+    const parsed: EnrichResult = {
+      docType,
+      readingGuide: Array.isArray(input.readingGuide) ? input.readingGuide : [],
+      glossary:     Array.isArray(input.glossary)     ? input.glossary     : [],
+      keyQuestions: Array.isArray(input.keyQuestions) ? input.keyQuestions : [],
     }
-
-    parsed.docType = docType
-    if (!Array.isArray(parsed.readingGuide))  parsed.readingGuide  = []
-    if (!Array.isArray(parsed.glossary))      parsed.glossary      = []
-    if (!Array.isArray(parsed.keyQuestions))  parsed.keyQuestions  = []
 
     return NextResponse.json(parsed)
   } catch (err) {

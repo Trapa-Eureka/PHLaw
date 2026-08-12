@@ -245,7 +245,7 @@ function HomeContent() {
           />
         </div>
 
-        {/* 검색 전: Guided Reading Path strip — 임시 숨김 (/learn 비활성, 복구 시 아래 블록 주석 해제)
+        {/* 검색 전: Guided Reading Path strip */}
         {!searched && !compareA && (
           <div className="mt-5 mb-1">
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2.5 text-center">
@@ -270,7 +270,6 @@ function HomeContent() {
             </div>
           </div>
         )}
-        */}
 
         {/* 검색 전: 퀵버튼 + 업데이트 피드 */}
         {!searched && (
@@ -306,7 +305,7 @@ function HomeContent() {
                 </div>
               </div>
 
-              {/* Legal Assistant 섹션 — 임시 전체 숨김 (Ask / Contract Review / Compliance / Legal Dictionary 모두 비활성). 복구 시 아래 div 주석 해제.
+              {/* Ask AI */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
                   Legal Assistant
@@ -318,7 +317,7 @@ function HomeContent() {
                   >
                     <div>
                       <p className="text-sm font-semibold text-gray-700 group-hover:text-amber-700 transition-colors">
-                        Ask
+                        💡 Ask
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">
                         Ask questions about Philippine law in plain English
@@ -334,10 +333,10 @@ function HomeContent() {
                   >
                     <div>
                       <p className="text-sm font-semibold text-gray-700 group-hover:text-red-700 transition-colors">
-                        Contract Review
+                        🛡 Contract Review
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">
-                        Upload PDF/DOCX, AI flags risky clauses
+                        Upload PDF/DOCX — AI flags risky clauses
                       </p>
                     </div>
                     <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium shrink-0">
@@ -350,10 +349,10 @@ function HomeContent() {
                   >
                     <div>
                       <p className="text-sm font-semibold text-gray-700 group-hover:text-emerald-700 transition-colors">
-                        Compliance Checker
+                        ✅ Compliance Checker
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">
-                        Is your business legal? AI checks PH compliance
+                        Is your business legal? — AI checks PH compliance
                       </p>
                     </div>
                     <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium shrink-0">
@@ -366,7 +365,7 @@ function HomeContent() {
                   >
                     <div>
                       <p className="text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">
-                        Legal Dictionary
+                        📖 Legal Dictionary
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">
                         Plain-English definitions of 60+ Philippine legal terms
@@ -378,9 +377,8 @@ function HomeContent() {
                   </Link>
                 </div>
               </div>
-              */}
 
-              {/* Legal Literacy — 임시 숨김 (/learn 비활성, 복구 시 아래 div 주석 해제)
+              {/* Legal Literacy */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
                   Legal Literacy
@@ -419,9 +417,8 @@ function HomeContent() {
                   </span>
                 </Link>
               </div>
-              */}
 
-              {/* Lawyer Directory — 임시 숨김 (복구 시 아래 div 주석 해제)
+              {/* Lawyer Directory — 임시 숨김 (UPL/검증 이슈로 비공개). 재오픈 시 아래 블록 주석 해제.
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
                   Lawyer Directory
@@ -445,7 +442,7 @@ function HomeContent() {
               </div>
               */}
 
-              {/* Bar Exam Reviewer — 임시 숨김 (복구 시 아래 div 주석 해제)
+              {/* Bar Exam Reviewer */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
                   Bar Exam Reviewer
@@ -467,9 +464,8 @@ function HomeContent() {
                   </span>
                 </Link>
               </div>
-              */}
 
-              {/* Legal Forms — 임시 숨김 (복구 시 아래 div 주석 해제)
+              {/* Legal Forms */}
               <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
                   Legal Forms
@@ -491,7 +487,6 @@ function HomeContent() {
                   </span>
                 </Link>
               </div>
-              */}
 
               {/* By Topic — 큐레이션된 전용 토픽 페이지로 이동 */}
               <div>

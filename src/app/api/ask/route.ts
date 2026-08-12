@@ -290,9 +290,7 @@ export async function POST(req: NextRequest) {
 
       if (refRows.length > 0) {
         const publicRows = refRows.filter(r => r.source_type === 'public_domain')
-        // IP: 저작권 교재·바 리뷰어(reference) 스니펫은 답변에 주입하지 않는다 (출판사 저작권 리스크 차단).
-        // 공개도메인(SC개별의견·소송규칙)만 사용. 복구하려면 빈 배열을 원래 filter로 되돌린다.
-        const referenceRows: RefRow[] = []
+        const referenceRows = refRows.filter(r => r.source_type === 'reference')
 
         // 공개 자료 (SC개별의견, 소송규칙): 전문 컨텍스트로 전달
         for (const r of publicRows) {

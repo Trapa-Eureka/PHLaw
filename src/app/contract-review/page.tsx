@@ -1143,7 +1143,7 @@ export default function ContractReviewPage() {
               </button>
             </div>
 
-            {/* CTA — consult a lawyer */}
+            {/* 변호사 디렉토리 임시 숨김 — 재오픈 시 아래 블록 주석 해제.
             <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 flex items-start gap-3">
               <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
               <div>
@@ -1162,6 +1162,7 @@ export default function ContractReviewPage() {
                 </Link>
               </div>
             </div>
+            */}
           </div>
         )}
       </main>
