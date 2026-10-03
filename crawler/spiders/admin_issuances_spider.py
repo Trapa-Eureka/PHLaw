@@ -6,6 +6,7 @@ Admin Issuances Spider — 부처별 행정규칙 수집
   2. BIR (bir.gov.ph)  — Revenue Regulations (RR), Revenue Memorandum Circulars (RMC)
   3. DOLE (dole.gov.ph) — Department Orders (DO)
   4. SEC (sec.gov.ph)  — Memorandum Circulars (MC)
+  5. LTO (lto.gov.ph)  — Citizen's Charters and licensing memoranda (foreign DL conversion)
 
 issuance_type ENUM: 'DAO', 'MC', 'JMC', 'CO', 'DO', 'SO', 'other'
 """
@@ -21,8 +22,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from bs4 import BeautifulSoup
 
 from parsers.docx_parser import auto_convert
-from utils.http import fetch, proxy_fetch, download_file
-from utils.playwright_http import patchright_fetch
+from utils.http import fetch, download_file
+from utils.playwright_http import patchright_download, patchright_fetch
 from utils.ingest import upsert_admin_issuance, log_crawl, _check_existing
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,31 @@ async def _download_and_convert(url: str) -> Optional[str]:
         return auto_convert(tmp_path)
     except Exception as e:
         logger.warning(f"_download_and_convert failed ({url}): {e}")
+        return None
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
+async def _download_and_convert_lto(url: str) -> Optional[str]:
+    """LTO PDF용 브라우저 다운로드 → Markdown 변환."""
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+        tmp_path = tmp.name
+    try:
+        try:
+            ok = await patchright_download(url, tmp_path)
+        except Exception as browser_error:
+            logger.warning(
+                f"[LTO] official download blocked; skipping without proxy fallback: {browser_error}"
+            )
+            return None
+        if not ok:
+            return None
+        return auto_convert(tmp_path)
+    except Exception as e:
+        logger.warning(f"_download_and_convert_lto failed ({url}): {e}")
         return None
     finally:
         try:
@@ -571,6 +597,104 @@ async def crawl_sec(limit: Optional[int] = None) -> Tuple[int, int, int]:
 
 
 # ─────────────────────────────────────────────
+# 5. LTO — Citizen's Charter and licensing memoranda
+# ─────────────────────────────────────────────
+#
+# LTO publishes the relevant licensing material as official PDF files rather
+# than as one stable, paginated issuance index. Keep this curated list small
+# and explicit: each URL is an official LTO document, and the upsert layer
+# performs source_url-based deduplication plus Voyage document embeddings.
+LTO_DOCUMENTS: List[Dict[str, Any]] = [
+    {
+        "url": "https://lto.gov.ph/wp-content/uploads/2025/09/LTO-CC-2025-External-v2.pdf",
+        "issuance_no": "LTO Citizen's Charter 2025",
+        "title": "LTO Citizen's Charter 2025 — Foreign Driver's License Conversion",
+        "date_issued": "2025-09-01",
+    },
+    {
+        "url": "https://www.lto.gov.ph/wp-content/uploads/2023/09/9-CC2024-DL-CONVERSION.pdf",
+        "issuance_no": "LTO Citizen's Charter 2024, Item 9",
+        "title": "LTO Citizen's Charter 2024 — Conversion of Foreign Driver's License",
+        "date_issued": "2023-09-01",
+    },
+    {
+        "url": "https://www.lto.gov.ph/wp-content/uploads/2023/10/MEMO_11102021_CitizenCharter_Licensing-Transaction.pdf",
+        "issuance_no": "LTO Citizen's Charter 2021, Item 9",
+        "title": "LTO Citizen's Charter — Conversion of Foreign Driver's License",
+        "date_issued": "2021-11-10",
+    },
+    {
+        "url": "https://lto.gov.ph/wp-content/uploads/2023/10/memo_01062021_anomalous-txn.pdf",
+        "issuance_no": "LTO Memorandum, 06 January 2021",
+        "title": "LTO Memorandum — Anomalous Transactions Involving Conversion of Foreign Driver's License",
+        "date_issued": "2021-01-06",
+    },
+    {
+        "url": "https://lto.gov.ph/wp-content/uploads/2024/07/MC-VDM-2024-2564.pdf",
+        "issuance_no": "MC-VDM-2024-2564",
+        "title": "LTO Memorandum Circular MC-VDM-2024-2564 — Practical Driving Examination Centers",
+        "date_issued": "2024-07-01",
+    },
+    {
+        "url": "https://lto.gov.ph/wp-content/uploads/2025/10/MC-VDM-2025-4706.pdf",
+        "issuance_no": "MC-VDM-2025-4706",
+        "title": "LTO Memorandum Circular MC-VDM-2025-4706 — Driver's License Transactions",
+        "date_issued": "2025-10-01",
+    },
+]
+
+
+async def crawl_lto(limit: Optional[int] = None) -> Tuple[int, int, int]:
+    """LTO 공식 PDF 자료 수집 — 외국 운전면허 전환 관련 문서."""
+    added = updated = failed = 0
+
+    for item in LTO_DOCUMENTS:
+        source_url = item["url"]
+        logger.info(f"[LTO] document: {source_url}")
+
+        try:
+            existing = _check_existing("admin_issuances", source_url)
+            if existing and existing.get("markdown_content"):
+                logger.info(f"[LTO] skip (already in DB): {item['issuance_no']}")
+                continue
+
+            markdown_content = await _download_and_convert_lto(source_url)
+            if not markdown_content or len(markdown_content.strip()) < 100:
+                logger.warning(f"[LTO] empty or too-short PDF content: {source_url}")
+                failed += 1
+                continue
+
+            record: Dict[str, Any] = {
+                "issuing_agency": "LTO",
+                "issuance_type": "other",
+                "issuance_no": item["issuance_no"],
+                "title": item["title"],
+                "date_issued": item["date_issued"],
+                "source_url": source_url,
+                "document_format": "pdf",
+                "markdown_content": markdown_content[:20000],
+                "scraped_at": datetime.utcnow().isoformat(),
+            }
+
+            _, status = await upsert_admin_issuance(record)
+            if status == "new":
+                added += 1
+            elif status == "updated":
+                updated += 1
+            elif status == "failed":
+                failed += 1
+
+            if limit and (added + updated) >= limit:
+                break
+
+        except Exception as e:
+            logger.error(f"[LTO] {source_url}: {e}")
+            failed += 1
+
+    return added, updated, failed
+
+
+# ─────────────────────────────────────────────
 # 통합 진입점
 # ─────────────────────────────────────────────
 
@@ -584,7 +708,7 @@ async def crawl_admin_issuances(
 
     Args:
         limit_per_source: 소스별 최대 수집 건수 (None = 무제한)
-        sources: ['og', 'bir', 'dole', 'sec'] 중 선택. None = 전체
+        sources: ['og', 'bir', 'dole', 'sec', 'lto'] 중 선택. None = 전체
         years: BIR 수집 대상 연도 리스트. None = 현재연도 + 작년
     """
     run_all = sources is None
@@ -600,6 +724,8 @@ async def crawl_admin_issuances(
         tasks.append(("DOLE",   crawl_dole(limit_per_source)))
     if run_all or "sec"  in (sources or []):
         tasks.append(("SEC",    crawl_sec(limit_per_source)))
+    if run_all or "lto"  in (sources or []):
+        tasks.append(("LTO",    crawl_lto(limit_per_source)))
 
     for label, coro in tasks:
         logger.info(f"=== 행정규칙 수집: {label} ===")

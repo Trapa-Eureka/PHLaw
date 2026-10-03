@@ -56,7 +56,13 @@ def _check_existing(table: str, source_url: str) -> Optional[Dict[str, Any]]:
     """기존 레코드 조회 (변경 감지용)"""
     try:
         supabase = get_supabase()
-        result = supabase.table(table).select("id, title, raw_text, markdown_content").eq("source_url", source_url).limit(1).execute()
+        # admin_issuances has markdown_content but no raw_text column.
+        columns = (
+            "id, markdown_content"
+            if table == "admin_issuances"
+            else "id, title, raw_text, markdown_content"
+        )
+        result = supabase.table(table).select(columns).eq("source_url", source_url).limit(1).execute()
         return result.data[0] if result.data else None
     except Exception:
         return None

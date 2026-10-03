@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { getClientIp, hashIp } from '@/lib/rateLimit'
+import { prepareExternalAiLabel, prepareExternalAiText } from '@/lib/externalAi'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 const MAX_CHARS = 15_000
@@ -83,8 +84,8 @@ export async function POST(req: NextRequest) {
     }
 
     const body    = await req.json()
-    const text    = ((body.text as string) ?? '').slice(0, MAX_CHARS)
-    const docType = (body.docType as string) ?? 'Official Document'
+    const text    = prepareExternalAiText((body.text as string) ?? '', MAX_CHARS)
+    const docType = prepareExternalAiLabel((body.docType as string) ?? 'Official Document', 100)
     if (text.length < 50) return NextResponse.json({ error: 'Text too short' }, { status: 400 })
 
     const prompt = `You are a Philippine legal literacy expert helping a non-lawyer understand an official document.

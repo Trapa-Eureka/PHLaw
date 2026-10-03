@@ -4,6 +4,7 @@ import mammoth from 'mammoth'
 import { extractText as extractPdfText } from 'unpdf'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { getClientIp, hashIp } from '@/lib/rateLimit'
+import { prepareExternalAiText } from '@/lib/externalAi'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -455,7 +456,7 @@ Rules:
 - severity "medium" = clause that is unfair but not immediately dangerous
 - severity "low" = clause worth noting but not critical
 - Be specific to Philippine law where applicable
-- Put the full text you OCR'd from the image (up to 8000 chars) in extractedText.
+- Put only the necessary readable text in extractedText (up to 8000 chars). Do not reproduce personal names, addresses, phone numbers, email addresses, account numbers, passport/license/TIN numbers, signatures, or other unnecessary identifiers.
 - If the image is unreadable or not a contract, set overallRisk to "low", riskItems to [], extractedText to "", and explain in summary.`
 
   const msg = await anthropic.messages.create({
@@ -542,7 +543,7 @@ function extractReview(msg: Anthropic.Message): Omit<ReviewResult, 'charCount'> 
 // ─── Claude text analysis ────────────────────────────────────────────────────
 
 async function analyzeContract(text: string): Promise<ReviewResult> {
-  const truncated = text.slice(0, MAX_CHARS)
+  const truncated = prepareExternalAiText(text, MAX_CHARS)
 
   const prompt = `You are a Philippine contract law expert. Review the following contract text and identify risky, unfair, or problematic clauses under Philippine law (Civil Code, Labor Code, Consumer Act RA 7394, etc.).
 
@@ -636,7 +637,7 @@ export async function POST(req: NextRequest) {
       try {
         result  = await analyzeContractImage(buffer, ext)
         // OCR로 추출한 텍스트를 enrich/quiz에 전달 (이미지도 enrichment 지원)
-        docText = (result.extractedText ?? '').slice(0, MAX_CHARS)
+        docText = prepareExternalAiText(result.extractedText, MAX_CHARS)
       } catch (imgErr) {
         console.error('[contract-review] image analysis failed:', imgErr)
         const msg = imgErr instanceof Error ? imgErr.message : 'Image analysis failed.'
@@ -660,7 +661,7 @@ export async function POST(req: NextRequest) {
 
       try {
         result  = await analyzeContract(text)
-        docText = text.slice(0, MAX_CHARS)   // enrich/quiz에 전달할 원문
+        docText = prepareExternalAiText(text, MAX_CHARS)   // enrich/quiz에 전달할 마스킹된 텍스트
       } catch (aiErr) {
         console.error('[contract-review] AI analysis failed:', aiErr)
         if (aiErr instanceof SyntaxError) {
@@ -684,8 +685,14 @@ export async function POST(req: NextRequest) {
         .from('contract_review_history')
         .insert({
           user_id:  user.id,
-          filename: file.name,
-          result,
+          // 파일명에 포함될 수 있는 이름·사건번호 등 개인정보를 저장하지 않는다.
+          filename: `document.${ext || 'file'}`,
+          // OCR 원문과 계약서의 불필요한 개인정보는 계정 히스토리에 보관하지 않는다.
+          result: (() => {
+            const historyResult = { ...result }
+            delete historyResult.extractedText
+            return historyResult
+          })(),
         })
         .select('id')
         .single()
@@ -694,7 +701,7 @@ export async function POST(req: NextRequest) {
     }
 
     const remaining    = limit - usedCount - 1
-    const extractedText = docText || undefined   // 텍스트 문서: 추출 원문 / 이미지: OCR 텍스트 / 빈 경우 undefined
+    const extractedText = docText || undefined   // 외부 전송·후속 기능용 마스킹 텍스트
 
     return NextResponse.json({ ...result, remaining, limit, isLoggedIn: !!user, savedId, extractedText })
 

@@ -627,6 +627,17 @@ export default function ContractReviewPage() {
           </p>
         </div>
 
+        {/* 외부 AI 전송 고지 */}
+        <div className="flex items-start gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-6">
+          <ShieldAlert className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Uploaded documents are processed by an external AI provider. Remove names,
+            addresses, contact details, account numbers, IDs, signatures, and other
+            unnecessary confidential information before uploading. The review is not legal
+            advice and does not create an attorney-client relationship.
+          </p>
+        </div>
+
         {/* 일일 한도 초과 배너 */}
         {limitReached && (
           <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-5 mb-6">

@@ -1,5 +1,5 @@
 """
-PH-Law 전체 크롤러 실행 스크립트
+PHLaw 전체 크롤러 실행 스크립트
 
 사용법:
   python run_all.py              # 2024/2025 전체 수집 (최초 1회)
@@ -11,7 +11,8 @@ PH-Law 전체 크롤러 실행 스크립트
   python run_all.py --eo-only --year-from=2006 --year-to=2023  # EO 역사 수집
   python run_all.py --juris-only # 판례만 (SC E-Library — 기본 소스)
   python run_all.py --juris-lawphil # 판례만 (LawPhil — 레거시)
-  python run_all.py --admin-only # 행정규칙만 (BIR, DOLE, SEC, Official Gazette AO)
+  python run_all.py --admin-only # 행정규칙만 (BIR, DOLE, SEC, Official Gazette AO, LTO)
+  python run_all.py --lto-only   # LTO 외국 운전면허 전환 자료만
   python run_all.py --lgu-only   # 자치법규만 (Valenzuela, Davao, Marikina)
   python run_all.py --ca-only    # 항소법원(CA) 결정만 (LawPhil)
   python run_all.py --ca-only --year-from=2018 --year-to=2024  # CA 연도 범위 지정
@@ -96,6 +97,7 @@ async def main():
     run_juris        = "--juris-only"     in args   # SC E-Library (기본)
     run_juris_lawphil = "--juris-lawphil" in args   # LawPhil (레거시)
     run_admin        = "--admin-only"     in args
+    run_lto          = "--lto-only"       in args
     run_lgu          = "--lgu-only"       in args
     run_ca           = "--ca-only"        in args
     run_targeted     = "--targeted"       in args
@@ -114,7 +116,7 @@ async def main():
     # 특정 카테고리 플래그가 없으면 전체 실행
     run_all_cats = not any([
         run_ra, run_eo, run_juris, run_juris_lawphil,
-        run_admin, run_lgu, run_ca, run_targeted, run_chanrobles,
+        run_admin, run_lto, run_lgu, run_ca, run_targeted, run_chanrobles,
     ])
 
     if test_mode:
@@ -175,14 +177,15 @@ async def main():
         logger.info("--- 판례 수집 시작 (LawPhil — 레거시) ---")
         await crawl_jurisprudence(limit_per_month=limit_juris, years=juris_years)
 
-    if run_admin or run_all_cats:
+    if run_admin or run_lto or run_all_cats:
+        admin_sources = ["lto"] if run_lto and not run_admin and not run_all_cats else None
         if year_from and year_to:
             admin_years = list(range(year_from, year_to + 1))
-            logger.info(f"--- 행정규칙 역사 수집 시작 (BIR {year_from}~{year_to}) ---")
-            await crawl_admin_issuances(limit_per_source=limit_admin, years=admin_years)
+            logger.info(f"--- 행정규칙 역사 수집 시작 (BIR/DOLE/SEC/OG-AO/LTO, {year_from}~{year_to}) ---")
+            await crawl_admin_issuances(limit_per_source=limit_admin, sources=admin_sources, years=admin_years)
         else:
-            logger.info("--- 행정규칙 수집 시작 (BIR / DOLE / SEC / OG-AO) ---")
-            await crawl_admin_issuances(limit_per_source=limit_admin, years=years)
+            logger.info("--- 행정규칙 수집 시작 (BIR / DOLE / SEC / OG-AO / LTO) ---")
+            await crawl_admin_issuances(limit_per_source=limit_admin, sources=admin_sources, years=years)
 
     if run_lgu or run_all_cats:
         logger.info("--- 자치법규 수집 시작 (Valenzuela / Davao / Marikina) ---")

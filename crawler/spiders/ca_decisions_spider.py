@@ -16,7 +16,6 @@ from bs4 import BeautifulSoup
 
 from utils.http import fetch
 from utils.ingest import upsert_jurisprudence, log_crawl
-from utils.counsel import extract_counsel
 
 logger = logging.getLogger(__name__)
 
@@ -203,9 +202,6 @@ def parse_ca_page(html: str, url: str) -> Optional[Dict]:
         full_text, re.IGNORECASE,
     )))
 
-    # ── 변호사/검사 이름 추출 ─────────────────────────────────
-    counsel_pet, counsel_res = extract_counsel(full_text)
-
     return {
         "gr_no":               gr_no,
         "title":               title,
@@ -215,8 +211,6 @@ def parse_ca_page(html: str, url: str) -> Optional[Dict]:
         "court_type":          "CA",
         "ruling":              ruling,
         "cited_laws":          cited[:20],
-        "counsel_petitioner":  counsel_pet if counsel_pet else None,
-        "counsel_respondent":  counsel_res if counsel_res else None,
         "source_url":          url,
         "markdown_content":    full_text[:80000],
         "scraped_at":          datetime.utcnow().isoformat(),

@@ -16,7 +16,7 @@ import {
 import AiFeedback from "@/components/AiFeedback";
 
 type Citation = {
-  type: "law" | "case";
+  type: "law" | "case" | "admin_issuance";
   id: string;
   title: string;
   refNo: string | null;
@@ -56,7 +56,7 @@ export default function AskPage() {
   const [error, setError] = useState("");
   const [asked, setAsked] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [limit, setLimit] = useState<number>(3);
+  const [limit, setLimit] = useState<number>(10);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
   const [quotaLoading, setQuotaLoading] = useState(true);
@@ -69,13 +69,17 @@ export default function AskPage() {
       .then((data) => {
         if (data.remaining !== null) {
           setRemaining(data.remaining);
-          setLimit(data.limit ?? 3);
+          setLimit(data.limit ?? 10);
           setIsLoggedIn(data.isLoggedIn ?? false);
           if (data.remaining === 0) setLimitReached(true);
         }
       })
-      .catch((e) => { if (e.name !== "AbortError") console.error("[ask/quota]", e); })
-      .finally(() => { if (!controller.signal.aborted) setQuotaLoading(false); });
+      .catch((e) => {
+        if (e.name !== "AbortError") console.error("[ask/quota]", e);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setQuotaLoading(false);
+      });
     return () => controller.abort();
   }, []);
 
@@ -148,7 +152,7 @@ export default function AskPage() {
 
       if (res.status === 429 && data.error === "daily_limit") {
         setLimitReached(true);
-        setLimit(data.limit ?? 3);
+        setLimit(data.limit ?? 10);
         setIsLoggedIn(data.isLoggedIn ?? false);
         setRemaining(0);
       } else if (!res.ok) {
@@ -158,7 +162,7 @@ export default function AskPage() {
         setAnswerRefId(data.savedId ?? null);
         setCitations(data.citations ?? []);
         setRemaining(data.remaining ?? null);
-        setLimit(data.limit ?? 3);
+        setLimit(data.limit ?? 10);
         setIsLoggedIn(data.isLoggedIn ?? false);
       }
     } catch {
@@ -174,7 +178,7 @@ export default function AskPage() {
         <div className="max-w-3xl mx-auto flex items-center gap-3">
           <Link href="/" className="hover:opacity-75 transition-opacity">
             <h1 className="text-xl font-bold text-gray-900 leading-tight">
-              PH-Law
+              PHLaw
             </h1>
             <p className="text-xs text-gray-500">
               Philippine Laws, Cases & Issuances
@@ -203,7 +207,7 @@ export default function AskPage() {
           </div>
           <p className="text-sm text-gray-500">
             Ask questions about Philippine law in plain English. Answers are
-            based on laws and cases in the PH-Law database.
+            based on laws and cases in the PHLaw database.
           </p>
         </div>
 
@@ -214,6 +218,17 @@ export default function AskPage() {
             <strong>Not legal advice.</strong> AI answers are for general
             information only. For your specific situation, consult a licensed
             Philippine attorney.
+            <br />
+            <strong>PHLaw</strong> is an independent project and is not affiliated with or endorsed by
+            any Philippine government agency, court, law firm, or bar organization.
+          </p>
+        </div>
+
+        <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
+          <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+          <p className="text-xs text-amber-700 leading-relaxed">
+            Please do not submit names, addresses, phone numbers, license numbers,
+            tax information, medical information, or confidential case details.
           </p>
         </div>
 
@@ -258,13 +273,15 @@ export default function AskPage() {
           {/* Quota 배지 — 로딩 완료 후 & 횟수 정보 있을 때만 표시 */}
           {!quotaLoading && remaining !== null && !limitReached && (
             <div className="flex justify-end mb-3">
-              <span className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full ${
-                remaining === 0
-                  ? "bg-red-100 text-red-700"
-                  : remaining === 1
-                    ? "bg-amber-100 text-amber-700"
-                    : "bg-gray-100 text-gray-500"
-              }`}>
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full ${
+                  remaining === 0
+                    ? "bg-red-100 text-red-700"
+                    : remaining === 1
+                      ? "bg-amber-100 text-amber-700"
+                      : "bg-gray-100 text-gray-500"
+                }`}
+              >
                 <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
                 {isLoggedIn
                   ? `${remaining} question${remaining !== 1 ? "s" : ""} left today`
@@ -314,7 +331,10 @@ export default function AskPage() {
           {imageErrors.length > 0 && (
             <div className="mt-2 space-y-0.5">
               {imageErrors.map((err, i) => (
-                <p key={`err-${i}-${err.slice(0, 15)}`} className="text-xs text-red-500">
+                <p
+                  key={`err-${i}-${err.slice(0, 15)}`}
+                  className="text-xs text-red-500"
+                >
                   {err}
                 </p>
               ))}
@@ -449,7 +469,7 @@ export default function AskPage() {
             {citations.length > 0 && (
               <div>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">
-                  Referenced in PH-Law
+                  Referenced in PHLaw
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {citations.map((c) => (

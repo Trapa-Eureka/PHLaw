@@ -4,6 +4,7 @@ import { ExternalLink, ArrowLeft, FileText, Calendar, User, Scale, Lightbulb, Gi
 import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
 import { extractCaseRuling } from '@/lib/extractSummary'
+import { redactLegalText } from '@/lib/redactLegalText'
 import type { Jurisprudence } from '@/lib/supabase/types'
 import ShareButtons from '@/components/ShareButtons'
 import AdUnit from '@/components/AdUnit'
@@ -58,7 +59,7 @@ function Section({ label, content }: { label: string; content: string | null }) 
       <h3 className="text-xs font-bold uppercase tracking-widest text-blue-600 mb-3 pb-1 border-b border-blue-100">
         {label}
       </h3>
-      <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{content}</p>
+      <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{redactLegalText(content)}</p>
     </div>
   )
 }
@@ -102,7 +103,7 @@ export default async function CaseDetailPage({
 
   const { data, error } = await supabase
     .from('jurisprudence')
-    .select('*')
+    .select('id, gr_no, title, date_promulgated, ponente, court_division, per_curiam, facts, issues, ruling, ratio, cited_laws, source_url, markdown_content, embedding')
     .eq('id', id)
     .single()
 
@@ -110,7 +111,7 @@ export default async function CaseDetailPage({
 
   const c = data as Jurisprudence
   const hasStructured = c.facts || c.issues || c.ruling || c.ratio
-  const tldr = extractCaseRuling(c.ruling ?? c.raw_text)
+  const tldr = extractCaseRuling(c.ruling)
   const citedLaws     = c.cited_laws ?? []
   const emb           = toEmbStr(c.embedding)
 
@@ -303,7 +304,8 @@ export default async function CaseDetailPage({
             </>
           ) : c.markdown_content ? (
             <div className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap font-mono bg-gray-50 rounded-lg p-4 max-h-[70vh] overflow-y-auto">
-              {cleanLegalText(c.markdown_content)}
+              {redactLegalText(cleanLegalText(c.markdown_content).slice(0, 4000))}
+              {c.markdown_content.length > 4000 && ' … Additional text is available at the original source.'}
             </div>
           ) : (
             <p className="text-sm text-gray-400 text-center py-8">

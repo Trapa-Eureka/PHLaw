@@ -1,3 +1,5 @@
+import { prepareExternalAiText } from '@/lib/externalAi'
+
 /**
  * 서버 사이드 Voyage AI 쿼리 임베딩
  * input_type: "query" — 검색 쿼리용 (문서 저장 시는 "document")
@@ -14,6 +16,9 @@ export async function embedQuery(text: string): Promise<number[] | null> {
   }
 
   try {
+    const safeText = prepareExternalAiText(text, 1000)
+    if (!safeText) return null
+
     const res = await fetch(VOYAGE_API_URL, {
       method: 'POST',
       headers: {
@@ -21,7 +26,7 @@ export async function embedQuery(text: string): Promise<number[] | null> {
         Authorization:  `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        input:      [text],
+        input:      [safeText],
         model:      VOYAGE_MODEL,
         input_type: 'query',
       }),

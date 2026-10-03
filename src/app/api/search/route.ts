@@ -4,6 +4,7 @@ import { embedQuery } from '@/lib/embed'
 import type { LawCategory, SearchResult } from '@/lib/supabase/types'
 import { checkRateLimit, recordRateLimit, rateLimitResponse, type RateLimitConfig } from '@/lib/rateLimit'
 import { sanitizeOrValue } from '@/lib/pgrest'
+import { prepareExternalAiText } from '@/lib/externalAi'
 
 const RATE_CFG: RateLimitConfig = { endpoint: 'search', limitAnon: 30, limitLoggedIn: 100 }
 
@@ -94,7 +95,8 @@ export async function GET(request: NextRequest) {
     // 임베딩(외부 API)과 텍스트 검색 4종을 동시에 시작 (텍스트는 임베딩 불필요),
     // 벡터 검색 4종은 임베딩 완료 직후 동시 실행.
     const empty = Promise.resolve({ data: null })
-    const embeddingPromise = embedQuery(query)
+    // Voyage에는 개인정보를 마스킹하고 길이를 제한한 검색어만 전송한다.
+    const embeddingPromise = embedQuery(prepareExternalAiText(query, 500))
 
     // 텍스트 검색 (임베딩과 동시 진행)
     const lawTextP = wantLaw

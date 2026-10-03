@@ -9,9 +9,65 @@ Cloudflare Bot Management 우회용 — DOLE / SEC / OG-AO 전용
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+
+async def patchright_download(
+    url: str,
+    dest_path: str,
+    timeout: int = 60000,
+) -> bool:
+    """브라우저 세션으로 차단된 PDF/파일을 다운로드."""
+    try:
+        from patchright.async_api import async_playwright
+    except ImportError:
+        raise ImportError(
+            "patchright가 설치되지 않았습니다.\n"
+            "실행: pip install patchright && python -m patchright install chromium"
+        )
+
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(
+            headless=True,
+            args=["--no-sandbox", "--disable-setuid-sandbox"],
+        )
+        context = await browser.new_context(
+            user_agent=(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            ),
+            locale="en-US",
+            viewport={"width": 1280, "height": 800},
+            extra_http_headers={
+                "Accept": "application/pdf,*/*",
+                "Accept-Language": "en-US,en;q=0.9",
+                "Referer": "https://lto.gov.ph/",
+            },
+        )
+        page = await context.new_page()
+        try:
+            response = await page.goto(
+                url,
+                wait_until="domcontentloaded",
+                timeout=timeout,
+            )
+            if response is None or response.status >= 400:
+                status = response.status if response else "no response"
+                raise RuntimeError(f"browser download failed ({status}): {url}")
+
+            body = await response.body()
+            if not body.startswith(b"%PDF"):
+                raise RuntimeError(f"response is not a PDF: {url}")
+
+            Path(dest_path).write_bytes(body)
+            logger.info(f"[patchright] Downloaded {url} → {dest_path}")
+            return True
+        finally:
+            await browser.close()
 
 
 async def patchright_fetch(

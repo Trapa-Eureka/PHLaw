@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { checkRateLimit, recordRateLimit, rateLimitResponse, getClientIp, hashIp, type RateLimitConfig } from '@/lib/rateLimit'
+import { prepareExternalAiLabel, prepareExternalAiText } from '@/lib/externalAi'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -67,7 +68,7 @@ export async function GET(request: NextRequest) {
 
       cachedSummary = data.summary ?? null
       title = data.title ?? ''
-      content = [data.facts, data.ruling].filter(Boolean).join('\n\n').slice(0, 5000)
+      content = prepareExternalAiText([data.facts, data.ruling].filter(Boolean).join('\n\n'), 5000)
     } else {
       // laws, admin_issuances 등 — raw_text / markdown_content 사용
       const { data, error } = await supabase
@@ -83,7 +84,7 @@ export async function GET(request: NextRequest) {
 
       cachedSummary = data.summary ?? null
       title = data.title ?? ''
-      content = (data.markdown_content ?? data.raw_text ?? '').slice(0, 5000)
+      content = prepareExternalAiText(data.markdown_content ?? data.raw_text, 5000)
     }
 
     // 캐시 히트
@@ -113,7 +114,7 @@ export async function GET(request: NextRequest) {
       messages: [
         {
           role: 'user',
-          content: `${PROMPTS[promptType]}\n\n---\nTitle: ${title}\n\n${content}`,
+          content: `${PROMPTS[promptType]}\n\n---\nTitle: ${prepareExternalAiLabel(title, 200)}\n\n${content}`,
         },
       ],
     })

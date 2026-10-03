@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { checkRateLimit, recordRateLimit, rateLimitResponse, getClientIp, hashIp, type RateLimitConfig } from '@/lib/rateLimit'
+import { prepareExternalAiLabel, prepareExternalAiText } from '@/lib/externalAi'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -35,13 +36,13 @@ export async function POST(req: NextRequest) {
     }
 
     // 토큰 절약: 각 문서 최대 3,000자
-    const snippetA = docA.body.slice(0, 3000)
-    const snippetB = docB.body.slice(0, 3000)
+    const snippetA = prepareExternalAiText(docA.body, 3000)
+    const snippetB = prepareExternalAiText(docB.body, 3000)
 
     // M4: 프롬프트 인젝션 차단 — title/refNo 길이 제한 + 개행 제거
     // refNo: max 50자 / title: max 150자 (충분한 식별 정보 유지)
     const cap = (s: string | null | undefined, max: number) =>
-      String(s ?? '').slice(0, max).replace(/[\r\n]+/g, ' ').trim()
+      prepareExternalAiLabel(s, max)
 
     const labelA = `${cap(docA.refNo, 50) ? cap(docA.refNo, 50) + ' — ' : ''}${cap(docA.title, 150)}`
     const labelB = `${cap(docB.refNo, 50) ? cap(docB.refNo, 50) + ' — ' : ''}${cap(docB.title, 150)}`

@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { embedQuery } from '@/lib/embed'
 import { getClientIp, hashIp } from '@/lib/rateLimit'
+import { prepareExternalAiText } from '@/lib/externalAi'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -138,10 +139,10 @@ export async function POST(req: NextRequest) {
     const capInput = (s: string | null | undefined, max: number) =>
       String(s ?? '').slice(0, max).replace(/[\r\n]+/g, ' ').trim()
 
-    const safeEntityType = capInput(entityType, 100)
-    const safeSector     = capInput(sector, 100)
-    const safeOwnership  = capInput(ownership, 100)
-    const safeConcern    = capInput(concern, 500)
+    const safeEntityType = prepareExternalAiText(capInput(entityType, 100), 100)
+    const safeSector     = prepareExternalAiText(capInput(sector, 100), 100)
+    const safeOwnership  = prepareExternalAiText(capInput(ownership, 100), 100)
+    const safeConcern    = prepareExternalAiText(capInput(concern, 500), 500)
 
     // ── RAG: relevant Philippine laws ──
     const ragQuery = `${safeEntityType} ${safeSector} Philippines business compliance ${safeOwnership} foreign investment corporate registration`
@@ -167,7 +168,7 @@ export async function POST(req: NextRequest) {
           if (fullLaws) {
             ragContext = fullLaws.map(l => {
               const label = l.republic_act_no ? `RA ${l.republic_act_no} — ${l.short_title ?? l.title}` : (l.short_title ?? l.title)
-              const snippet = (l.raw_text ?? '').slice(0, 600).replace(/\s+/g, ' ')
+              const snippet = prepareExternalAiText(l.raw_text, 600)
               return `[LAW: ${label}]\n${snippet}`
             }).join('\n\n')
           }
