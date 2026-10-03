@@ -45,6 +45,32 @@ BEGIN
     WHERE user_id IS NULL AND created_at < now() - interval '30 days';
   END IF;
 
+  -- After the five-year accounting/legal period, minimize payment records.
+  -- Keep only the non-identifying transaction status/amount fields where possible.
+  IF to_regclass('public.payment_requests') IS NOT NULL THEN
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'payment_requests'
+        AND column_name = 'user_id' AND is_nullable = 'YES'
+    ) THEN
+      EXECUTE 'UPDATE public.payment_requests SET user_id = NULL WHERE created_at < now() - interval ''5 years''';
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'payment_requests'
+        AND column_name = 'form_data' AND is_nullable = 'YES'
+    ) THEN
+      EXECUTE 'UPDATE public.payment_requests SET form_data = NULL WHERE created_at < now() - interval ''5 years''';
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'payment_requests'
+        AND column_name = 'gcash_ref'
+    ) THEN
+      EXECUTE 'UPDATE public.payment_requests SET gcash_ref = ''REDACTED-'' || id::text WHERE created_at < now() - interval ''5 years''';
+    END IF;
+  END IF;
+
   FOREACH table_name IN ARRAY ARRAY[
     'ask_history', 'contract_review_history', 'compliance_checks',
     'compare_history', 'document_learning_records'
