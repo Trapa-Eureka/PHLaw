@@ -141,7 +141,7 @@ const sections = [
   {
     id: '12',
     title: '12. Contact',
-    body: 'For privacy questions, access/correction requests, deletion requests, or complaints, please contact: 1982gaya@gmail.com. Use the subject “PHLaw Privacy Request” and identify the account or data involved without sending passwords or unnecessary sensitive information. We aim to acknowledge requests within five (5) business days. Deletion operations are performed by an authorized administrator through the protected privacy deletion API, followed by a verification query and an audit record; legally required payment records may be retained in minimized or de-linked form.',
+    body: 'For privacy questions, access/correction requests, deletion requests, or complaints, please contact: 1982gaya@gmail.com. Use the subject “PHLaw Privacy Request” and identify the account or data involved without sending passwords or unnecessary sensitive information. We aim to acknowledge requests within five (5) business days. Deletion operations are performed by an authorized administrator through the protected privacy deletion API and followed by a verification query. Legally required payment records may be retained in minimized or de-linked form.',
   },
 ]
 
