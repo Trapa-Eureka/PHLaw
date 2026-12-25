@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { createServiceClient, createClient } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
 import { getClientIp, hashIp } from '@/lib/rateLimit'
+import { countRecentAnalyses, reserveFollowUp } from '@/lib/contractUsage'
 import { prepareExternalAiLabel, prepareExternalAiText } from '@/lib/externalAi'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
@@ -71,15 +72,10 @@ export async function POST(req: NextRequest) {
     const rawIp  = getClientIp(req)
     const ipHash = await hashIp(rawIp)
 
-    // Verify the IP/user has done a main analysis today (abuse prevention)
-    // 24시간 윈도우 사용 (자정 기준 대신) — 타임존 오차 방지
-    const service   = createServiceClient()
-    const since24h  = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-    const countQ = user
-      ? service.from('contract_review_log').select('*', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', since24h)
-      : service.from('contract_review_log').select('*', { count: 'exact', head: true }).eq('ip_hash', ipHash).gte('created_at', since24h)
-    const { count } = await countQ
-    if (!count || count === 0) {
+    // 분석을 한 사용자만, 분석 건수에 비례한 횟수까지 허용 (24시간 창)
+    const owner    = { userId: user?.id ?? null, ipHash }
+    const analyses = await countRecentAnalyses(owner)
+    if (analyses === 0) {
       return NextResponse.json({ error: 'No analysis found today' }, { status: 403 })
     }
 
@@ -87,6 +83,9 @@ export async function POST(req: NextRequest) {
     const text    = prepareExternalAiText((body.text as string) ?? '', MAX_CHARS)
     const docType = prepareExternalAiLabel((body.docType as string) ?? 'Official Document', 100)
     if (text.length < 50) return NextResponse.json({ error: 'Text too short' }, { status: 400 })
+    if (!await reserveFollowUp(owner, 'contract_enrich', analyses)) {
+      return NextResponse.json({ error: 'daily_limit' }, { status: 429 })
+    }
 
     const prompt = `You are a Philippine legal literacy expert helping a non-lawyer understand an official document.
 

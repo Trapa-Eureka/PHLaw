@@ -4,12 +4,10 @@ import mammoth from 'mammoth'
 import { extractText as extractPdfText } from 'unpdf'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { getClientIp, hashIp } from '@/lib/rateLimit'
+import { CONTRACT_DAILY_LIMIT, countAnalysesToday, reserveAnalysis } from '@/lib/contractUsage'
 import { prepareExternalAiText } from '@/lib/externalAi'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-
-const LIMIT_ANON     = 3   // 비회원: 3회/일
-const LIMIT_LOGGEDIN = 5   // 회원:   5회/일
 
 const MAX_CHARS  = 15_000   // ~4k tokens — keep cost low
 const MAX_BYTES  = 10 * 1024 * 1024   // 10 MB (이미지 지원으로 확대)
@@ -440,8 +438,9 @@ async function convertImageForVision(buffer: Buffer, ext: string): Promise<{ dat
   }
 }
 
-async function analyzeContractImage(buffer: Buffer, ext: string): Promise<ReviewResult> {
-  const { data, mediaType } = await convertImageForVision(buffer, ext)
+async function analyzeContractImage(
+  { data, mediaType }: Awaited<ReturnType<typeof convertImageForVision>>,
+): Promise<ReviewResult> {
 
   const prompt = `You are a Philippine contract law expert. The image above contains a contract or legal document.
 
@@ -584,28 +583,19 @@ export async function POST(req: NextRequest) {
 
     const rawIp  = getClientIp(req)
     const ipHash = await hashIp(rawIp)
-    const limit  = user ? LIMIT_LOGGEDIN : LIMIT_ANON
+    const limit  = user ? CONTRACT_DAILY_LIMIT.loggedIn : CONTRACT_DAILY_LIMIT.anon
+    const owner  = { userId: user?.id ?? null, ipHash }
 
-    const todayStart = new Date()
-    todayStart.setHours(0, 0, 0, 0)
+    const usedCount = await countAnalysesToday(owner)
 
-    const service = createServiceClient()
+    const limitReached = () => NextResponse.json({
+      error:      'daily_limit',
+      remaining:  0,
+      limit,
+      isLoggedIn: !!user,
+    }, { status: 429 })
 
-    const countQuery = user
-      ? service.from('contract_review_log').select('*', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', todayStart.toISOString())
-      : service.from('contract_review_log').select('*', { count: 'exact', head: true }).eq('ip_hash', ipHash).gte('created_at', todayStart.toISOString())
-
-    const { count } = await countQuery
-    const usedCount = count ?? 0
-
-    if (usedCount >= limit) {
-      return NextResponse.json({
-        error:      'daily_limit',
-        remaining:  0,
-        limit,
-        isLoggedIn: !!user,
-      }, { status: 429 })
-    }
+    if (usedCount >= limit) return limitReached()
 
     const formData = await req.formData()
     const file = formData.get('file') as File | null
@@ -634,14 +624,28 @@ export async function POST(req: NextRequest) {
 
     // ── Image files → Claude Vision OCR + analysis ──
     if (IMAGE_EXTS.has(ext)) {
-      try {
-        result  = await analyzeContractImage(buffer, ext)
-        // OCR로 추출한 텍스트를 enrich/quiz에 전달 (이미지도 enrichment 지원)
-        docText = prepareExternalAiText(result.extractedText, MAX_CHARS)
-      } catch (imgErr) {
+      const imageFailed = (imgErr: unknown) => {
         console.error('[contract-review] image analysis failed:', imgErr)
         const msg = imgErr instanceof Error ? imgErr.message : 'Image analysis failed.'
         return NextResponse.json({ error: msg }, { status: 422 })
+      }
+
+      let image: Awaited<ReturnType<typeof convertImageForVision>>
+      try {
+        image = await convertImageForVision(buffer, ext)
+      } catch (convertErr) {
+        return imageFailed(convertErr)
+      }
+
+      // 변환에 성공한 뒤, AI 호출 직전에 사용 기록
+      if (!await reserveAnalysis(owner)) return limitReached()
+
+      try {
+        result  = await analyzeContractImage(image)
+        // OCR로 추출한 텍스트를 enrich/quiz에 전달 (이미지도 enrichment 지원)
+        docText = prepareExternalAiText(result.extractedText, MAX_CHARS)
+      } catch (imgErr) {
+        return imageFailed(imgErr)
       }
     } else {
       // ── Document files → text extraction + analysis ──
@@ -659,6 +663,9 @@ export async function POST(req: NextRequest) {
         }, { status: 422 })
       }
 
+      // AI 호출 전에 사용 기록 (실패한 호출도 비용이 들 수 있어 횟수에 포함)
+      if (!await reserveAnalysis(owner)) return limitReached()
+
       try {
         result  = await analyzeContract(text)
         docText = prepareExternalAiText(text, MAX_CHARS)   // enrich/quiz에 전달할 마스킹된 텍스트
@@ -671,16 +678,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 사용 기록 저장
-    const { error: logErr } = await service.from('contract_review_log').insert({
-      user_id: user?.id ?? null,
-      ip_hash: user ? null : ipHash,
-    })
-    if (logErr) console.error('[contract-review] log insert failed:', logErr)
-
     // 로그인 유저 히스토리 저장
     let savedId: string | null = null
     if (user) {
+      const service = createServiceClient()
       const { data: saved, error: histErr } = await service
         .from('contract_review_history')
         .insert({
