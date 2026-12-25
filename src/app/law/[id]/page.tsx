@@ -4,6 +4,7 @@ import { ExternalLink, ArrowLeft, FileText, Calendar, Globe, AlertTriangle, Hist
 import { createServiceClient } from '@/lib/supabase/server'
 import { cleanLegalText } from '@/lib/cleanText'
 import { extractLawSummary } from '@/lib/extractSummary'
+import { toStringList } from '@/lib/string-list'
 import type { Law, LawChunk } from '@/lib/supabase/types'
 import ShareButtons from '@/components/ShareButtons'
 import AdUnit from '@/components/AdUnit'
@@ -179,7 +180,8 @@ export default async function LawDetailPage({
   }
 
   // ── 개정 이력 ────────────────────────────────────
-  const hasHistory = (l.amended_by?.length ?? 0) > 0 || !!l.repealed_by
+  const amendedBy = toStringList(l.amended_by)
+  const hasHistory = amendedBy.length > 0 || !!l.repealed_by
 
   // ── TL;DR 요약 ────────────────────────────────────
   const tldr = extractLawSummary(l.raw_text ?? l.markdown_content)
@@ -337,7 +339,7 @@ export default async function LawDetailPage({
               </div>
 
               {/* 개정 이력 */}
-              {l.amended_by?.map((a) => (
+              {amendedBy.map((a) => (
                 <div key={a} className="relative">
                   <div className="absolute -left-[25px] top-0.5 w-3 h-3 rounded-full bg-yellow-400 ring-2 ring-white" />
                   <p className="text-xs font-bold uppercase tracking-wide text-yellow-600 mb-0.5">Amended</p>
