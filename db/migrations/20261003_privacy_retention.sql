@@ -127,8 +127,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.purge_expired_privacy_data() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.delete_user_personal_data(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.purge_expired_privacy_data() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.delete_user_personal_data(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.purge_expired_privacy_data() TO service_role;
 GRANT EXECUTE ON FUNCTION public.delete_user_personal_data(uuid) TO service_role;
 

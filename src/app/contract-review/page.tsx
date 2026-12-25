@@ -376,6 +376,7 @@ export default function ContractReviewPage() {
   // Stage 3 — quiz
   const [quizQuestions, setQuizQuestions]   = useState<QuizQuestion[]>([]);
   const [quizLoading,   setQuizLoading]     = useState(false);
+  const [quizError,     setQuizError]       = useState('');
   const [quizStarted,   setQuizStarted]     = useState(false);
   const [quizAnswers,   setQuizAnswers]     = useState<(number | null)[]>([]);
   const [quizSubmitted, setQuizSubmitted]   = useState(false);
@@ -460,6 +461,11 @@ export default function ContractReviewPage() {
         setRemaining(0);
       } else if (!res.ok) {
         setError(json.error ?? "Analysis failed. Please try again.");
+        // 실패한 AI 호출도 횟수에 포함되므로 남은 횟수를 다시 읽는다.
+        fetch('/api/contract-review/quota', { cache: 'no-store' })
+          .then(r => r.json())
+          .then(quota => { if (quota.remaining !== null) setRemaining(quota.remaining) })
+          .catch(() => {})
       } else {
         setResult(json as ReviewResult)
         setResultRefId(json.savedId ?? null)
@@ -492,6 +498,7 @@ export default function ContractReviewPage() {
     setGlossaryOpen(false);
     setQuizQuestions([]);
     setQuizLoading(false);
+    setQuizError('');
     setQuizStarted(false);
     setQuizAnswers([]);
     setQuizSubmitted(false);
@@ -526,16 +533,24 @@ export default function ContractReviewPage() {
     if (!extractedText) return
     setQuizLoading(true)
     setQuizStarted(true)
+    setQuizError('')
     try {
       const res  = await fetch('/api/contract-review/quiz', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ text: extractedText, docType: enrichResult?.docType ?? 'document' }),
       })
-      const data = await res.json() as { quiz: QuizQuestion[] }
-      setQuizQuestions(data.quiz ?? [])
-      setQuizAnswers(new Array((data.quiz ?? []).length).fill(null))
+      if (res.status === 429) {
+        setQuizError('You have reached the quiz limit for your recent reviews.')
+        setQuizStarted(false)
+        return
+      }
+      const data = await res.json() as { quiz?: QuizQuestion[] }
+      if (!res.ok || !data.quiz?.length) throw new Error('quiz failed')
+      setQuizQuestions(data.quiz)
+      setQuizAnswers(new Array(data.quiz.length).fill(null))
     } catch {
+      setQuizError('Could not generate the quiz. Please try again.')
       setQuizStarted(false)
     } finally {
       setQuizLoading(false)
@@ -916,7 +931,13 @@ export default function ContractReviewPage() {
             {enrichError && !enrichLoading && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
-                <p className="text-xs text-amber-700">Could not load additional insights. Try refreshing.</p>
+                <p className="text-xs text-amber-700">Could not load additional insights.</p>
+                <button
+                  onClick={() => handleEnrich(extractedText, 'Official Document')}
+                  className="ml-auto text-xs font-semibold text-amber-800 underline"
+                >
+                  Try again
+                </button>
               </div>
             )}
 
@@ -1032,6 +1053,9 @@ export default function ContractReviewPage() {
                         : <><Award className="w-3.5 h-3.5" /> Take the Quiz</>
                       }
                     </button>
+                    {quizError && (
+                      <p className="text-xs text-red-600 mt-2">{quizError}</p>
+                    )}
                     {!isLoggedIn && (
                       <p className="text-xs text-indigo-500 mt-2">💡 Sign in to save your quiz results &amp; learning history</p>
                     )}

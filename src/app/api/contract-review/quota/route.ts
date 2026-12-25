@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient, createClient } from '@/lib/supabase/server'
 import { getClientIp, hashIp } from '@/lib/rateLimit'
-
-const LIMIT_ANON     = 3   // 실제 집행값과 일치 (route.ts 동기화)
-const LIMIT_LOGGEDIN = 5   // 실제 집행값과 일치 (route.ts 동기화)
+import { CONTRACT_DAILY_LIMIT } from '@/lib/contractUsage'
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,7 +10,7 @@ export async function GET(req: NextRequest) {
 
     const rawIp  = getClientIp(req)
     const ipHash = await hashIp(rawIp)
-    const limit  = user ? LIMIT_LOGGEDIN : LIMIT_ANON
+    const limit  = user ? CONTRACT_DAILY_LIMIT.loggedIn : CONTRACT_DAILY_LIMIT.anon
 
     const todayStart = new Date()
     todayStart.setHours(0, 0, 0, 0)
