@@ -38,7 +38,6 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
   const topic = getTopicBySlug(slug)
   if (!topic) notFound()
 
-  const supabase = createServiceClient()
   const { color } = topic
 
   // ── DB 법령 조회: source_url IN (...) — Cloudflare 1101 회피 ────────
@@ -46,8 +45,9 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
   const lawUrls = topic.laws.map(l => l.lawphilUrl)
   let dbLawMap = new Map<string, string>() // source_url → law id
 
+  // createServiceClient는 DB 설정이 없으면 던지므로 try 안에서 만든다(빌드가 죽지 않게).
   try {
-    const { data } = await supabase
+    const { data } = await createServiceClient()
       .from('laws')
       .select('id, source_url')
       .in('source_url', lawUrls)
@@ -68,7 +68,7 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
   try {
     const emb = await embedQuery(topic.jurisQuery)
     if (emb) {
-      const { data } = await supabase.rpc('match_jurisprudence', {
+      const { data } = await createServiceClient().rpc('match_jurisprudence', {
         query_embedding: `[${emb.join(',')}]`,
         match_count:     8,
         match_threshold: 0.15,
