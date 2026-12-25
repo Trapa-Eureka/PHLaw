@@ -12,10 +12,10 @@ import yaml from 'js-yaml'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = p => readFileSync(join(root, p), 'utf8')
 
-// 워크플로 수정은 자동으로 합칠 수 없어 crawler/crawl-workflow.patch로 둔다.
+// patchright 설치 단계는 아직 crawler/crawl-workflow.patch로만 있다.
 // 아직 적용 전이면 임시 복사본에 적용해 검사하고, 이미 적용했으면 현재 파일을 검사한다.
 // 둘 다 안 되면(패치가 낡음) 실패한다.
-function loadWorkflow() {
+function loadPatchedWorkflow() {
   const file = '.github/workflows/crawl.yml'
   // 적용을 마치고 패치를 지웠으면 현재 파일이 곧 검사 대상이다.
   if (!existsSync(join(root, 'crawler/crawl-workflow.patch'))) return read(file)
@@ -35,7 +35,8 @@ function loadWorkflow() {
   return read(file)
 }
 
-const workflow = yaml.load(loadWorkflow())
+// 입력과 실행 인자는 실제로 쓰이는 파일을 검사한다. 복사본만 보면 깨진 파일도 통과한다.
+const workflow = yaml.load(read('.github/workflows/crawl.yml'))
 const inputs = (workflow.on ?? workflow[true]).workflow_dispatch.inputs
 const argsStep = workflow.jobs.crawl.steps.find(s => s.id === 'args')
 
@@ -75,6 +76,10 @@ test('연도 입력이 실행 인자로 전달된다', () => {
   // update 모드의 건수 제한은 역사 수집에 걸지 않는다.
   assert.deepEqual(flags({ MODE: 'update', CAT: 'ra-only', YEAR_FROM: '2006', YEAR_TO: '2006' }),
     ['--ra-only', '--year-from=2006', '--year-to=2006'])
+  for (const [CAT, only] of [['all', []], ['eo-only', ['--eo-only']], ['admin-only', ['--admin-only']]]) {
+    assert.deepEqual(flags({ MODE: 'update', CAT, YEAR_FROM: '2006', YEAR_TO: '2008' }),
+      [...only, '--year-from=2006', '--year-to=2008'], CAT)
+  }
 })
 
 test('만들어진 인자는 크롤러 실행 단계로 넘어간다', () => {
@@ -114,7 +119,7 @@ test('patchright를 버전 고정으로 설치하고 브라우저도 받는다',
   // 옛 playwright 고정 버전은 patchright와 의존성이 충돌한다.
   assert.doesNotMatch(read('crawler/requirements.txt'), /^playwright==/m)
   const install = 'python -m patchright install --with-deps chromium'
-  assert.ok(workflow.jobs.crawl.steps.some(s => s.run === install))
+  assert.ok(yaml.load(loadPatchedWorkflow()).jobs.crawl.steps.some(s => s.run === install))
   assert.match(read('crawler/Dockerfile'), new RegExp(`^RUN ${install}$`, 'm'))
 })
 
