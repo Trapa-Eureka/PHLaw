@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS reference_materials (
   created_at     TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 저작권 자료: 서버(service_role)만 접근한다. 정책은 만들지 않는다.
+ALTER TABLE reference_materials ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE reference_materials FROM PUBLIC, anon, authenticated;
+
 -- 벡터 검색 인덱스
 CREATE INDEX IF NOT EXISTS reference_materials_embedding_idx
   ON reference_materials USING ivfflat (embedding vector_cosine_ops)
