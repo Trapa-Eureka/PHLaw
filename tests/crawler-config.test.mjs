@@ -2,7 +2,7 @@
 // 실행: node --test tests/crawler-config.test.mjs  (Node 24+, python3 필요(PYTHON으로 지정 가능), npm ci 뒤에 실행, js-yaml은 devDependencies)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, mkdtempSync } from 'node:fs'
+import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,31 @@ import yaml from 'js-yaml'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = p => readFileSync(join(root, p), 'utf8')
-const workflow = yaml.load(read('.github/workflows/crawl.yml'))
+
+// 워크플로 수정은 자동으로 합칠 수 없어 crawler/crawl-workflow.patch로 둔다.
+// 아직 적용 전이면 임시 복사본에 적용해 검사하고, 이미 적용했으면 현재 파일을 검사한다.
+// 둘 다 안 되면(패치가 낡음) 실패한다.
+function loadWorkflow() {
+  const file = '.github/workflows/crawl.yml'
+  // 적용을 마치고 패치를 지웠으면 현재 파일이 곧 검사 대상이다.
+  if (!existsSync(join(root, 'crawler/crawl-workflow.patch'))) return read(file)
+  const dir = mkdtempSync(join(tmpdir(), 'crawl-wf-'))
+  mkdirSync(join(dir, '.github/workflows'), { recursive: true })
+  copyFileSync(join(root, file), join(dir, file))
+  const patch = extra => spawnSync('patch', ['-p1', '--batch', '--fuzz=0', ...extra,
+    '-i', join(root, 'crawler/crawl-workflow.patch')], { cwd: dir, encoding: 'utf8' })
+
+  if (patch(['--forward', '--dry-run']).status === 0) {
+    assert.equal(patch(['--forward']).status, 0)
+    console.warn(`주의: ${file}에는 아직 패치가 적용되지 않았어요. 패치를 적용한 복사본을 검사해요.`)
+    return readFileSync(join(dir, file), 'utf8')
+  }
+  const reverse = patch(['--reverse', '--dry-run'])
+  assert.equal(reverse.status, 0, `crawler/crawl-workflow.patch가 ${file}과 맞지 않아요\n${reverse.stdout}`)
+  return read(file)
+}
+
+const workflow = yaml.load(loadWorkflow())
 const inputs = (workflow.on ?? workflow[true]).workflow_dispatch.inputs
 const argsStep = workflow.jobs.crawl.steps.find(s => s.id === 'args')
 
