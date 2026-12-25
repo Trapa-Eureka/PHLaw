@@ -5,14 +5,75 @@ Cloudflare Bot Management 우회용 — DOLE / SEC / OG-AO 전용
 설치:
     pip install patchright
     python -m patchright install chromium
+    (브라우저가 없으면 처음 쓸 때 한 번 자동으로 내려받는다)
 """
 
 import asyncio
 import logging
+import os
+import signal
+import sys
 from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+INSTALL_TIMEOUT = 300  # 초
+
+# 설치는 성공하든 실패하든 프로세스당 한 번만 시도한다 (URL마다 다시 받지 않게).
+_install_tried = False
+
+
+async def _install_chromium() -> bool:
+    """patchright용 chromium을 내려받는다. 크롤러는 순차 실행이라 동시에 불리지 않는다."""
+    global _install_tried
+    if _install_tried:
+        return False
+    _install_tried = True
+
+    logger.warning("[patchright] chromium이 없어 내려받습니다")
+    try:
+        # 하위 프로세스(node)까지 함께 끝낼 수 있게 별도 세션으로 띄운다.
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "patchright", "install", "chromium",
+            start_new_session=True,
+        )
+    except OSError as e:
+        logger.error(f"[patchright] chromium 설치를 시작하지 못했습니다: {e}")
+        return False
+    try:
+        code = await asyncio.wait_for(proc.wait(), INSTALL_TIMEOUT)
+    except BaseException as e:
+        # 시간 초과나 중단(Ctrl+C는 취소로 들어온다) 때 내려받기가 뒤에 남지 않게 한다.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        await proc.wait()
+        if not isinstance(e, asyncio.TimeoutError):
+            raise
+        logger.error(f"[patchright] chromium 설치가 {INSTALL_TIMEOUT}초 안에 끝나지 않았습니다")
+        return False
+    if code != 0:
+        logger.error(f"[patchright] chromium 설치 실패 (exit {code})")
+    return code == 0
+
+
+async def _launch_chromium(p):
+    """chromium을 띄운다. 실행 파일이 없을 때만 설치하고 한 번 더 시도한다."""
+    async def launch():
+        return await p.chromium.launch(
+            headless=True,
+            args=["--no-sandbox", "--disable-setuid-sandbox"],
+        )
+
+    try:
+        return await launch()
+    except Exception as e:
+        # 시스템 라이브러리 누락 같은 다른 오류는 설치로 풀리지 않으므로 그대로 올린다.
+        if "Executable doesn't exist" not in str(e) or not await _install_chromium():
+            raise
+    return await launch()
 
 
 async def patchright_download(
@@ -30,10 +91,7 @@ async def patchright_download(
         )
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            headless=True,
-            args=["--no-sandbox", "--disable-setuid-sandbox"],
-        )
+        browser = await _launch_chromium(p)
         context = await browser.new_context(
             user_agent=(
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -94,10 +152,7 @@ async def patchright_fetch(
         )
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            headless=True,
-            args=["--no-sandbox", "--disable-setuid-sandbox"],
-        )
+        browser = await _launch_chromium(p)
         context = await browser.new_context(
             user_agent=(
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -139,10 +194,7 @@ async def patchright_fetch_multi(
     results = {}
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            headless=True,
-            args=["--no-sandbox", "--disable-setuid-sandbox"],
-        )
+        browser = await _launch_chromium(p)
         context = await browser.new_context(
             user_agent=(
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "

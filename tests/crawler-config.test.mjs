@@ -133,3 +133,7 @@ test('수집 연도는 현재 연도를 따른다', () => {
 test('스파이더는 정한 범위에서 멈추고 최신부터 받는다', () => {
   runPython('tests/crawler_spiders.py')
 })
+
+test('브라우저가 없으면 한 번만 설치하고 다시 띄운다', () => {
+  runPython('tests/crawler_browser.py')
+})
