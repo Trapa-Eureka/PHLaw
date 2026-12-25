@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Mail, Lock, User, AlertCircle, CheckCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { safeNextPath } from '@/lib/safeNext'
 
 function GoogleIcon() {
   return (
@@ -28,7 +29,7 @@ export default function SignupPage() {
 function SignupForm() {
   const router       = useRouter()
   const searchParams = useSearchParams()
-  const next         = searchParams.get('next') ?? '/'
+  const next         = safeNextPath(searchParams.get('next'))
 
   const [name, setName]               = useState('')
   const [email, setEmail]             = useState('')
