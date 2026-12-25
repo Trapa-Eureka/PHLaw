@@ -13,11 +13,11 @@ from bs4 import BeautifulSoup
 
 from utils.http import fetch
 from utils.ingest import upsert_law, log_crawl
+from utils.years import recent_years
 
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://lawphil.net"
-YEARS = [2024, 2025]
 
 
 def get_index_urls(years: List[int]) -> List[str]:
@@ -39,6 +39,11 @@ def parse_eo_index(html: str, year: int) -> List[Dict]:
                 seen.add(full_url)
                 links.append({"url": full_url, "title": text})
     return links
+
+
+def _eo_number(link: Dict) -> int:
+    m = re.search(r"eo_(\d+)", link["url"], re.I)
+    return int(m.group(1)) if m else 0
 
 
 def parse_eo_page(html: str, url: str) -> Optional[Dict]:
@@ -82,7 +87,7 @@ def parse_eo_page(html: str, url: str) -> Optional[Dict]:
 
 
 async def crawl_executive_orders(limit: Optional[int] = None, years: Optional[List[int]] = None) -> None:
-    target_years = years or YEARS
+    target_years = years or recent_years()
     started_at = datetime.utcnow().isoformat()
     added = updated = failed = 0
 
@@ -99,7 +104,8 @@ async def crawl_executive_orders(limit: Optional[int] = None, years: Optional[Li
         logger.info(f"Found {len(links)} EO links for {year}")
 
         if limit:
-            links = links[:limit]
+            # 목록 순서와 상관없이 번호가 큰(최신) 것부터 남긴다.
+            links = sorted(links, key=_eo_number, reverse=True)[:limit]
 
         for i, link in enumerate(links, 1):
             url = link["url"]

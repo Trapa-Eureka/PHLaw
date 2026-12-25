@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 
 from utils.http import fetch
 from utils.ingest import upsert_jurisprudence, log_crawl
+from utils.years import recent_years
 
 
 # 각주 잔해 문자 정제 (U+1D00–U+1DFF: Latin Extended Phonetic 범위)
@@ -32,7 +33,6 @@ logger = logging.getLogger(__name__)
 
 BASE_URL = "https://lawphil.net"
 MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"]
-YEARS = [2024, 2025]
 
 
 def get_month_index_urls(years: List[int]) -> List[Dict]:
@@ -143,7 +143,7 @@ def parse_case_page(html: str, url: str) -> Optional[Dict]:
 
 
 async def crawl_jurisprudence(limit_per_month: Optional[int] = None, years: Optional[List[int]] = None) -> None:
-    target_years = years or YEARS
+    target_years = years or recent_years()
     started_at = datetime.utcnow().isoformat()
     added = updated = failed = 0
 

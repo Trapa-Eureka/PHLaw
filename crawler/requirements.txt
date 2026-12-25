@@ -1,4 +1,5 @@
-playwright==1.44.0
+# 버전을 꼭 고정한다. 고정하지 않으면 pip이 빈 껍데기(0.0.1)를 고를 수 있다.
+patchright==1.58.2
 beautifulsoup4==4.12.3
 lxml==5.2.2
 requests==2.32.3
