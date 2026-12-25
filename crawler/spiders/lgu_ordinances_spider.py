@@ -646,10 +646,20 @@ BACOLOD_YEAR_SLUGS = {
 }
 
 
+def bacolod_year_urls(today_year: Optional[int] = None) -> Dict[int, str]:
+    """고정 목록에 없는 새해는 {year}-city-ordinance/ 규칙으로 추정한다.
+    없는 페이지는 fetch 실패로 건너뛴다."""
+    current = today_year or datetime.utcnow().year
+    urls = dict(BACOLOD_YEAR_SLUGS)
+    for year in range(max(BACOLOD_YEAR_SLUGS) + 1, current + 1):
+        urls.setdefault(year, f"https://bacolodcity.gov.ph/{year}-city-ordinance/")
+    return urls
+
+
 async def crawl_bacolod(limit: Optional[int] = None) -> Tuple[int, int, int]:
     added = updated = failed = 0
 
-    for year, url in BACOLOD_YEAR_SLUGS.items():
+    for year, url in bacolod_year_urls().items():
         logger.info(f"[Bacolod] year {year}: {url}")
         try:
             html = await fetch(url)
@@ -781,10 +791,21 @@ MUNTINLUPA_PAGES = [
 ]
 
 
+def muntinlupa_pages(today_year: Optional[int] = None) -> List[str]:
+    """고정 목록 뒤에 2026년부터 올해까지 city-ordinances-{year}/ 주소를 더한다."""
+    current = today_year or datetime.utcnow().year
+    pages = list(MUNTINLUPA_PAGES)
+    for year in range(2026, current + 1):
+        url = f"https://muntinlupacity.gov.ph/city-ordinances-{year}/"
+        if url not in pages:
+            pages.append(url)
+    return pages
+
+
 async def crawl_muntinlupa(limit: Optional[int] = None) -> Tuple[int, int, int]:
     added = updated = failed = 0
 
-    for page_url in MUNTINLUPA_PAGES:
+    for page_url in muntinlupa_pages():
         logger.info(f"[Muntinlupa] Fetching: {page_url}")
         try:
             html = await fetch(page_url)
