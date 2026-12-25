@@ -134,3 +134,46 @@ for module, crawl, parser, url in (
     setattr(module, parser.replace("index", "page"), lambda *a: None)
     asyncio.run(crawl(limit=2, years=[2026]))
     assert fetched[1:] == [url.format(120), url.format(30)], fetched
+
+# SEC: 본문과 임베딩이 이미 저장된 문서는 다시 내려받지 않고 저장도 부르지 않는다 (#106)
+class SecLink(dict):
+    def get_text(self, **_):
+        return "Memorandum Circular MC 5 2026"
+
+
+class SecSoup:
+    def __init__(self, *_):
+        pass
+
+    def find_all(self, *a, **k):
+        return [SecLink(href="https://sec.test/a.pdf"), SecLink(href="https://sec.test/b.pdf")]
+
+
+async def sec_index(_):
+    return ""
+
+
+stored = {"https://sec.test/a.pdf": {"markdown_content": "x", "embedding": [1]},
+          "https://sec.test/b.pdf": {"markdown_content": "x"}}
+downloads, upserts = [], []
+
+
+async def sec_download(u):
+    downloads.append(u)
+    return "text"
+
+
+async def sec_upsert(d):
+    upserts.append(d["source_url"])
+    return "1", "unchanged"
+
+
+admin.BeautifulSoup = SecSoup
+admin.patchright_fetch = sec_index
+admin._check_existing = lambda t, u: stored.get(u)
+admin._download_and_convert = sec_download
+admin.upsert_admin_issuance = sec_upsert
+asyncio.run(admin.crawl_sec())
+assert downloads == ["https://sec.test/b.pdf"], downloads  # 임베딩 없는 것만 다시 처리
+assert upserts == ["https://sec.test/b.pdf"], upserts
+print("sec skip ok")
