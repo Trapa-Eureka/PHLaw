@@ -33,14 +33,6 @@ on:
         required: false
         default: 'all'
         type: choice
-      year_from:
-        description: 'SC E-Library 역사 수집 시작 연도 (juris-only 시 사용, 예: 1996)'
-        required: false
-        default: ''
-      year_to:
-        description: 'SC E-Library 역사 수집 종료 연도 (juris-only 시 사용, 예: 2010)'
-        required: false
-        default: ''
         options:
           - all
           - ra-only
@@ -51,6 +43,14 @@ on:
           - lgu-only
           - targeted          # By Topic 핵심 법령 27개
           - chanrobles        # Civil Code / RPC / CA 613
+      year_from:
+        description: '역사 수집 시작 연도 (year_to와 함께 입력하면 건수 제한 없이 수집, 예: 1996)'
+        required: false
+        default: ''
+      year_to:
+        description: '역사 수집 종료 연도 (year_from과 함께 입력, 예: 2010)'
+        required: false
+        default: ''
 
 jobs:
   # ── 메인 크롤 (RA / EO / 판례 / 행정규칙 / LGU) ──────────────────────
@@ -85,10 +85,15 @@ jobs:
 
       - name: Determine run args
         id: args
+        # 입력값은 셸 코드에 끼워 넣지 않고 환경변수로만 넘긴다.
+        env:
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          MODE: ${{ github.event.inputs.mode }}
+          CAT: ${{ github.event.inputs.category }}
+          YEAR_FROM: ${{ github.event.inputs.year_from }}
+          YEAR_TO: ${{ github.event.inputs.year_to }}
         run: |
-          EVENT="${{ github.event_name }}"
-          CRON="${{ github.event.schedule }}"
-
           if [ "$EVENT" = "schedule" ]; then
             case "$CRON" in
               "0 3 * * 0")
@@ -114,8 +119,6 @@ jobs:
             esac
           else
             # 수동 실행
-            MODE="${{ github.event.inputs.mode }}"
-            CAT="${{ github.event.inputs.category }}"
             FLAGS=""
             [ "$MODE" = "update" ] && FLAGS="--update"
             [ "$MODE" = "test"   ] && FLAGS="--test"
@@ -129,6 +132,23 @@ jobs:
               targeted)      FLAGS="$FLAGS --targeted" ;;
               chanrobles)    FLAGS="$FLAGS --chanrobles" ;;
             esac
+            if [ -n "$YEAR_FROM$YEAR_TO" ]; then
+              if ! [[ "$YEAR_FROM" =~ ^(19|20)[0-9]{2}$ && "$YEAR_TO" =~ ^(19|20)[0-9]{2}$ ]] || [ "$YEAR_FROM" -gt "$YEAR_TO" ]; then
+                echo "::error::year_from and year_to must both be years (19xx or 20xx) with year_from <= year_to"
+                exit 1
+              fi
+              case "$CAT" in
+                juris-lawphil|lgu-only|targeted|chanrobles)
+                  echo "::error::category $CAT does not support a year range"
+                  exit 1 ;;
+              esac
+              if [ "$MODE" = "test" ]; then
+                echo "::error::test mode cannot be combined with a year range"
+                exit 1
+              fi
+              # 역사 수집은 update 모드의 건수 제한 없이 전체를 받는다.
+              FLAGS="${FLAGS/--update/} --year-from=$YEAR_FROM --year-to=$YEAR_TO"
+            fi
             echo "flags=$FLAGS" >> $GITHUB_OUTPUT
           fi
 

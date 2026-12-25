@@ -12,10 +12,10 @@ import yaml from 'js-yaml'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = p => readFileSync(join(root, p), 'utf8')
 
-// 워크플로 수정은 자동으로 합칠 수 없어 crawler/crawl-workflow.patch로 둔다.
-// 아직 적용 전이면 임시 복사본에 적용해 검사하고, 이미 적용했으면 현재 파일을 검사한다.
+// patchright 브라우저 설치 단계만 아직 crawler/crawl-workflow.patch로 남아 있다.
+// 아직 적용 전이면 임시 복사본에 적용해 그 단계를 검사하고, 이미 적용했으면 현재 파일을 검사한다.
 // 둘 다 안 되면(패치가 낡음) 실패한다.
-function loadWorkflow() {
+function loadPatchedWorkflow() {
   const file = '.github/workflows/crawl.yml'
   // 적용을 마치고 패치를 지웠으면 현재 파일이 곧 검사 대상이다.
   if (!existsSync(join(root, 'crawler/crawl-workflow.patch'))) return read(file)
@@ -27,7 +27,7 @@ function loadWorkflow() {
 
   if (patch(['--forward', '--dry-run']).status === 0) {
     assert.equal(patch(['--forward']).status, 0)
-    console.warn(`주의: ${file}에는 아직 패치가 적용되지 않았어요. 패치를 적용한 복사본을 검사해요.`)
+    console.warn(`주의: ${file}에는 아직 패치가 적용되지 않았어요. patchright 설치 단계는 패치를 적용한 복사본으로 검사해요.`)
     return readFileSync(join(dir, file), 'utf8')
   }
   const reverse = patch(['--reverse', '--dry-run'])
@@ -35,7 +35,8 @@ function loadWorkflow() {
   return read(file)
 }
 
-const workflow = yaml.load(loadWorkflow())
+// 입력 정의와 연도 전달은 실제로 실행되는 파일을 그대로 검사한다.
+const workflow = yaml.load(read('.github/workflows/crawl.yml'))
 const inputs = (workflow.on ?? workflow[true]).workflow_dispatch.inputs
 const argsStep = workflow.jobs.crawl.steps.find(s => s.id === 'args')
 
@@ -59,7 +60,14 @@ test('choice 입력에는 options가 있다', () => {
 
 test('입력값은 셸 코드에 직접 끼워 넣지 않는다', () => {
   assert.ok(!argsStep.run.includes('${{'))
-  for (const key of ['MODE', 'CAT', 'YEAR_FROM', 'YEAR_TO']) assert.ok(argsStep.env[key], key)
+  assert.deepEqual(argsStep.env, {
+    EVENT: '${{ github.event_name }}',
+    CRON: '${{ github.event.schedule }}',
+    MODE: '${{ github.event.inputs.mode }}',
+    CAT: '${{ github.event.inputs.category }}',
+    YEAR_FROM: '${{ github.event.inputs.year_from }}',
+    YEAR_TO: '${{ github.event.inputs.year_to }}',
+  })
 })
 
 test('연도 입력이 실행 인자로 전달된다', () => {
@@ -70,11 +78,20 @@ test('연도 입력이 실행 인자로 전달된다', () => {
     ['--ra-only', '--year-from=2006', '--year-to=2006'])
 })
 
+test('만들어진 인자는 크롤러 실행 단계로 넘어간다', () => {
+  assert.ok(workflow.jobs.crawl.steps.some(s =>
+    s.run === 'python run_all.py ${{ steps.args.outputs.flags }}'))
+})
+
 test('연도 입력이 없으면 기존 인자 그대로다', () => {
   assert.deepEqual(flags({ MODE: 'update' }), ['--update'])
   assert.deepEqual(flags({ MODE: 'test', CAT: 'eo-only' }), ['--test', '--eo-only'])
   assert.deepEqual(flags({ EVENT: 'schedule', CRON: '0 2 * * *' }), ['--update'])
   assert.deepEqual(flags({ EVENT: 'schedule', CRON: '0 3 * * 0' }), [])
+  // 전용 잡이 따로 있는 스케줄은 메인 잡이 건너뛴다.
+  for (const CRON of ['0 4 * * 1', '0 5 1 * *', '0 4 * * 3']) {
+    assert.deepEqual(flags({ EVENT: 'schedule', CRON }), ['--skip'], CRON)
+  }
 })
 
 test('잘못된 연도 입력은 실패한다', () => {
@@ -84,7 +101,10 @@ test('잘못된 연도 입력은 실패한다', () => {
     { YEAR_FROM: '2010', YEAR_TO: '1996' },
     { YEAR_FROM: '96', YEAR_TO: '2010' },
     { YEAR_FROM: '1996; echo x', YEAR_TO: '2010' },
-    { YEAR_FROM: '1996', YEAR_TO: '2010', CAT: 'targeted' },
+    // run_all.py는 0을 '연도 없음'으로 본다.
+    { YEAR_FROM: '0000', YEAR_TO: '2010' },
+    ...['juris-lawphil', 'lgu-only', 'targeted', 'chanrobles']
+      .map(CAT => ({ YEAR_FROM: '1996', YEAR_TO: '2010', CAT })),
     { YEAR_FROM: '1996', YEAR_TO: '2010', MODE: 'test' },
   ]
   for (const env of bad) assert.equal(flags(env), null, JSON.stringify(env))
@@ -95,7 +115,8 @@ test('patchright를 버전 고정으로 설치하고 브라우저도 받는다',
   // 옛 playwright 고정 버전은 patchright와 의존성이 충돌한다.
   assert.doesNotMatch(read('crawler/requirements.txt'), /^playwright==/m)
   const install = 'python -m patchright install --with-deps chromium'
-  assert.ok(workflow.jobs.crawl.steps.some(s => s.run === install))
+  const patched = yaml.load(loadPatchedWorkflow())
+  assert.ok(patched.jobs.crawl.steps.some(s => s.run === install))
   assert.match(read('crawler/Dockerfile'), new RegExp(`^RUN ${install}$`, 'm'))
 })
 
