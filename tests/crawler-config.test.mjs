@@ -1,5 +1,5 @@
 // 크롤러 설정 확인: 수동 실행 입력, 실행 인자, 의존성, 수집 연도.
-// 실행: node --test tests/crawler-config.test.mjs  (Node 24+, python3 필요(PYTHON으로 지정 가능), 추가 패키지 없음)
+// 실행: node --test tests/crawler-config.test.mjs  (Node 24+, python3 필요(PYTHON으로 지정 가능), npm ci 뒤에 실행, js-yaml은 devDependencies)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, mkdtempSync } from 'node:fs'
