@@ -559,6 +559,12 @@ async def crawl_sec(limit: Optional[int] = None) -> Tuple[int, int, int]:
         date_issued = _parse_date(date_match.group(1)) if date_match else None
 
         try:
+            # DB에 본문이 이미 있으면 다시 내려받지 않는다
+            existing = _check_existing("admin_issuances", full_url)
+            if existing and existing.get("markdown_content") and existing.get("embedding"):
+                logger.debug(f"[SEC] skip (already in DB): {full_url}")
+                continue
+
             markdown_content: Optional[str] = None
             if re.search(r"\.(pdf|docx)$", full_url, re.I):
                 markdown_content = await _download_and_convert(full_url)

@@ -57,7 +57,7 @@ _EXISTING_COLUMNS = {
     "laws":            "id, title, raw_text, markdown_content, document_format",
     "jurisprudence":   "id, title, raw_text, markdown_content",
     # admin_issuances, lgu_ordinances에는 raw_text 컬럼이 없다.
-    "admin_issuances": "id, markdown_content, document_format",
+    "admin_issuances": "id, title, markdown_content, document_format, embedding",
     "lgu_ordinances":  "id, markdown_content, document_format",
 }
 
@@ -305,11 +305,22 @@ async def upsert_admin_issuance(data: Dict[str, Any]) -> Tuple[Optional[str], st
         data, view = _keep_existing_content(data, existing)
 
         # 임베딩 생성 (title + markdown_content 앞부분)
+        is_new     = not existing
+        old_hash   = _text_hash(existing.get("markdown_content")) if existing else ""
+        new_hash   = _text_hash(view.get("markdown_content"))
+        content_changed = is_new or (old_hash != new_hash)
+
+        # 제목과 본문이 그대로이고 임베딩도 이미 있으면 다시 만들지 않는다 (매일 API 비용 방지)
+        embedding_current = bool(
+            existing and not content_changed
+            and existing.get("embedding")
+            and data.get("title", "") == (existing.get("title") or "")
+        )
         embed_text = " ".join(filter(None, [
             data.get("title", ""),
             (view.get("markdown_content") or "")[:2000],
         ])).strip()
-        if embed_text:
+        if embed_text and not embedding_current:
             embedding = embed_single(embed_text, input_type="document")
             if embedding:
                 data = {**data, "embedding": embedding}
@@ -325,10 +336,6 @@ async def upsert_admin_issuance(data: Dict[str, Any]) -> Tuple[Optional[str], st
 
         title      = data.get("title", "")
         ref_no     = data.get("issuance_no")
-        is_new     = not existing
-        old_hash   = _text_hash(existing.get("markdown_content")) if existing else ""
-        new_hash   = _text_hash(view.get("markdown_content"))
-        content_changed = is_new or (old_hash != new_hash)
 
         if is_new:
             _record_update(supabase, "admin_issuance", record_id, title, ref_no, source_url, "new")
