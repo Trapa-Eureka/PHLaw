@@ -20,5 +20,8 @@ for (const [name, sql] of Object.entries(sources)) {
       assert.match(revoke[3], new RegExp(`\\b${role}\\b`, 'i'))
     }
     assert.doesNotMatch(sql, /CREATE\s+POLICY[^;]*\sON\s+(public\.)?reference_materials/i)
+    // 나중 SQL 이 다시 여는 것도 막는다.
+    assert.doesNotMatch(sql, /ALTER\s+TABLE\s+(IF\s+EXISTS\s+)?(public\.)?reference_materials\s+DISABLE\s+ROW\s+LEVEL\s+SECURITY/i)
+    assert.doesNotMatch(sql, /GRANT\s[^;]*\sON\s+(TABLE\s+)?(public\.)?reference_materials\s+TO\s[^;]*\b(PUBLIC|anon|authenticated)\b/i)
   })
 }
