@@ -100,6 +100,21 @@ for table, upsert in (("admin_issuances", ingest.upsert_admin_issuance),
         if table != "jurisprudence":
             assert "FULL TEXT" in saved(table, url)["embedding"][0], (table, "embedding")
 
+# #106 변경 없는 문서는 다시 임베딩하지 않는다. 바뀌었거나 임베딩이 없으면 만든다.
+url = "emb/admin"
+base = {"source_url": url, "title": "T", "markdown_content": "BODY", "document_format": "html"}
+run(ingest.upsert_admin_issuance(base))
+embedded.clear()
+assert run(ingest.upsert_admin_issuance(base))[1] == "unchanged"
+assert embedded == [], embedded
+run(ingest.upsert_admin_issuance({**base, "title": "T2"}))
+assert len(embedded) == 1, embedded
+run(ingest.upsert_admin_issuance({**base, "title": "T2", "markdown_content": "BODY2"}))
+assert len(embedded) == 2, embedded
+saved("admin_issuances", url).pop("embedding")
+run(ingest.upsert_admin_issuance({**base, "title": "T2", "markdown_content": "BODY2"}))
+assert len(embedded) == 3, embedded
+
 # 본문 없이 처음 저장하는 것은 그대로 된다.
 assert run(ingest.upsert_lgu_ordinance({"source_url": "new", "title": "T", "markdown_content": None}))[1] == "new"
 
