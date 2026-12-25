@@ -52,20 +52,54 @@ def _build_embed_text_for_case(data: Dict[str, Any]) -> str:
     return " ".join(p for p in parts if p)[:3000].strip()
 
 
+_EXISTING_COLUMNS = {
+    "laws":            "id, title, raw_text, markdown_content, document_format",
+    "jurisprudence":   "id, title, raw_text, markdown_content",
+    # admin_issuances, lgu_ordinances에는 raw_text 컬럼이 없다.
+    "admin_issuances": "id, markdown_content, document_format",
+    "lgu_ordinances":  "id, markdown_content, document_format",
+}
+
+
+def _select_existing(table: str, source_url: str) -> Optional[Dict[str, Any]]:
+    """기존 레코드 조회. 조회 실패는 예외로 올린다 (모르는 채로 덮어쓰지 않기 위해)."""
+    result = (get_supabase().table(table).select(_EXISTING_COLUMNS[table])
+              .eq("source_url", source_url).limit(1).execute())
+    return result.data[0] if result.data else None
+
+
 def _check_existing(table: str, source_url: str) -> Optional[Dict[str, Any]]:
-    """기존 레코드 조회 (변경 감지용)"""
+    """기존 레코드 조회. 실패하면 None (다운로드를 건너뛸지 정할 때 쓴다)."""
     try:
-        supabase = get_supabase()
-        # admin_issuances has markdown_content but no raw_text column.
-        columns = (
-            "id, markdown_content"
-            if table == "admin_issuances"
-            else "id, title, raw_text, markdown_content"
-        )
-        result = supabase.table(table).select(columns).eq("source_url", source_url).limit(1).execute()
-        return result.data[0] if result.data else None
+        return _select_existing(table, source_url)
     except Exception:
         return None
+
+
+def _keep_existing_content(
+    data: Dict[str, Any], existing: Optional[Dict[str, Any]]
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """
+    PDF/DOCX 변환 실패가 저장된 본문을 덮어쓰지 않게 한다.
+    upsert는 보낸 컬럼만 갱신하므로, 지킬 컬럼은 payload에서 뺀다.
+    Returns: (저장할 payload, 저장 뒤의 내용 — 임베딩·청크·변경 감지용)
+    """
+    payload = {
+        k: v for k, v in data.items()
+        if not (k in ("markdown_content", "raw_text") and not v)
+    }
+    old = existing or {}
+    # 파일에서 뽑은 본문이 있는데 이번에는 HTML뿐이면 변환(또는 링크 탐지) 실패로 본다.
+    if (old.get("markdown_content") and payload.get("document_format") == "html"
+            and old.get("document_format") in ("pdf", "docx", "scanned_pdf")):
+        payload.pop("markdown_content", None)
+        # 빼지 않고 기존 값을 보낸다: NOT NULL 검사는 ON CONFLICT 판정보다 먼저 일어난다.
+        payload["document_format"] = old["document_format"]
+
+    view = dict(payload)
+    if old.get("markdown_content") and "markdown_content" not in view:
+        view["markdown_content"] = old["markdown_content"]
+    return payload, view
 
 
 def _record_update(
@@ -100,10 +134,11 @@ async def upsert_law(data: Dict[str, Any]) -> Tuple[Optional[str], str]:
     """
     try:
         source_url = data.get("source_url", "")
-        existing = _check_existing("laws", source_url)
+        existing = _select_existing("laws", source_url)
+        data, view = _keep_existing_content(data, existing)
 
         # 임베딩 생성
-        embed_text = _build_embed_text_for_law(data)
+        embed_text = _build_embed_text_for_law(view)
         if embed_text:
             embedding = embed_single(embed_text, input_type="document")
             if embedding:
@@ -123,10 +158,10 @@ async def upsert_law(data: Dict[str, Any]) -> Tuple[Optional[str], str]:
         ref_no = data.get("republic_act_no") or data.get("executive_order_no")
 
         # markdown_content 우선, 없으면 raw_text로 law_chunks 생성
-        markdown = data.get("markdown_content") or data.get("raw_text") or ""
+        markdown = view.get("markdown_content") or view.get("raw_text") or ""
         is_new     = not existing
         old_hash   = _text_hash(existing.get("raw_text") or existing.get("markdown_content")) if existing else ""
-        new_hash   = _text_hash(data.get("raw_text") or data.get("markdown_content"))
+        new_hash   = _text_hash(view.get("raw_text") or view.get("markdown_content"))
         content_changed = is_new or (old_hash != new_hash)
 
         if markdown and content_changed:
@@ -214,6 +249,7 @@ async def upsert_jurisprudence(data: Dict[str, Any]) -> Tuple[Optional[str], str
     try:
         source_url = data.get("source_url", "")
         existing = _check_existing("jurisprudence", source_url)
+        data, view = _keep_existing_content(data, existing)
 
         embed_text = _build_embed_text_for_case(data)
         if embed_text:
@@ -240,7 +276,7 @@ async def upsert_jurisprudence(data: Dict[str, Any]) -> Tuple[Optional[str], str
             return record_id, "new"
         else:
             old_hash = _text_hash(existing.get("raw_text") or existing.get("markdown_content"))
-            new_hash = _text_hash(data.get("markdown_content"))
+            new_hash = _text_hash(view.get("raw_text") or view.get("markdown_content"))
             if old_hash != new_hash:
                 _record_update(supabase, "jurisprudence", record_id, title, ref_no, source_url, "updated",
                                change_summary="Content updated")
@@ -263,18 +299,14 @@ async def upsert_admin_issuance(data: Dict[str, Any]) -> Tuple[Optional[str], st
     try:
         source_url = data.get("source_url", "")
 
-        # 기존 레코드 조회
-        try:
-            supabase = get_supabase()
-            res = supabase.table("admin_issuances").select("id, markdown_content").eq("source_url", source_url).limit(1).execute()
-            existing = res.data[0] if res.data else None
-        except Exception:
-            existing = None
+        supabase = get_supabase()
+        existing = _select_existing("admin_issuances", source_url)
+        data, view = _keep_existing_content(data, existing)
 
         # 임베딩 생성 (title + markdown_content 앞부분)
         embed_text = " ".join(filter(None, [
             data.get("title", ""),
-            (data.get("markdown_content") or "")[:2000],
+            (view.get("markdown_content") or "")[:2000],
         ])).strip()
         if embed_text:
             embedding = embed_single(embed_text, input_type="document")
@@ -294,7 +326,7 @@ async def upsert_admin_issuance(data: Dict[str, Any]) -> Tuple[Optional[str], st
         ref_no     = data.get("issuance_no")
         is_new     = not existing
         old_hash   = _text_hash(existing.get("markdown_content")) if existing else ""
-        new_hash   = _text_hash(data.get("markdown_content"))
+        new_hash   = _text_hash(view.get("markdown_content"))
         content_changed = is_new or (old_hash != new_hash)
 
         if is_new:
@@ -323,17 +355,14 @@ async def upsert_lgu_ordinance(data: Dict[str, Any]) -> Tuple[Optional[str], str
     try:
         source_url = data.get("source_url", "")
 
-        try:
-            supabase = get_supabase()
-            res = supabase.table("lgu_ordinances").select("id, markdown_content").eq("source_url", source_url).limit(1).execute()
-            existing = res.data[0] if res.data else None
-        except Exception:
-            existing = None
+        supabase = get_supabase()
+        existing = _select_existing("lgu_ordinances", source_url)
+        data, view = _keep_existing_content(data, existing)
 
         embed_text = " ".join(filter(None, [
             data.get("lgu_name", ""),
             data.get("title", ""),
-            (data.get("markdown_content") or "")[:2000],
+            (view.get("markdown_content") or "")[:2000],
         ])).strip()
         if embed_text:
             embedding = embed_single(embed_text, input_type="document")
@@ -353,7 +382,7 @@ async def upsert_lgu_ordinance(data: Dict[str, Any]) -> Tuple[Optional[str], str
         ref_no = data.get("ordinance_no")
         is_new = not existing
         old_hash = _text_hash(existing.get("markdown_content")) if existing else ""
-        new_hash = _text_hash(data.get("markdown_content"))
+        new_hash = _text_hash(view.get("markdown_content"))
         content_changed = is_new or (old_hash != new_hash)
 
         if is_new:

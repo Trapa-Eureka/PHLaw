@@ -15,6 +15,7 @@ LGU Ordinances Spider — 자치법규 수집
 """
 
 import asyncio
+import hashlib
 import logging
 import os
 import re
@@ -44,6 +45,18 @@ def _parse_date(text: str) -> Optional[str]:
             continue
     m = re.search(r'\b(\d{4})\b', clean)
     return f"{m.group(1)}-01-01" if m else None
+
+
+def _real_link(href: Optional[str]) -> str:
+    """문서를 가리키지 않는 href('#', 'javascript:')는 링크 없음으로 본다."""
+    href = (href or "").strip()
+    return "" if href.startswith("#") or href.lower().startswith("javascript:") else href
+
+
+def _item_url(base_url: str, ordinance_no: Optional[str], title: str) -> str:
+    """링크 없는 항목의 source_url (upsert 키). 목록 순서나 페이지가 바뀌어도 같아야 한다."""
+    key = "|".join(" ".join((part or "").split()) for part in (ordinance_no, title))
+    return f"{base_url}#item-{hashlib.sha256(key.encode()).hexdigest()[:16]}"
 
 
 async def _download_and_convert(url: str) -> Optional[str]:
@@ -127,7 +140,7 @@ async def crawl_valenzuela(limit: Optional[int] = None) -> Tuple[int, int, int]:
 
         # 상세 링크 — 없으면 ordinance_no 기반 고유 URL 생성
         detail_link = title_cell.find("a", href=True)
-        if detail_link:
+        if detail_link and _real_link(detail_link["href"]):
             source_url = detail_link["href"]
             if not source_url.startswith("http"):
                 source_url = "https://online.valenzuela.gov.ph" + source_url
@@ -203,7 +216,7 @@ async def crawl_davao(limit: Optional[int] = None) -> Tuple[int, int, int]:
         batch_count = 0
         for item in items:
             # data-url 속성에서 PDF URL 추출
-            pdf_url = item.get("data-url", "").strip()
+            pdf_url = _real_link(item.get("data-url"))
             if pdf_url and not pdf_url.startswith("http"):
                 pdf_url = DAVAO_BASE + "/" + pdf_url.lstrip("/")
 
@@ -221,7 +234,7 @@ async def crawl_davao(limit: Optional[int] = None) -> Tuple[int, int, int]:
             if not title or len(title) < 5:
                 continue
 
-            source_url = pdf_url or f"{DAVAO_BASE}/?page={page}"
+            source_url = pdf_url or _item_url(f"{DAVAO_BASE}/", ordinance_no, title)
 
             try:
                 markdown_content: Optional[str] = None
@@ -300,7 +313,7 @@ async def crawl_marikina(limit: Optional[int] = None) -> Tuple[int, int, int]:
                         if re.search(r"\.pdf", a.get("href", ""), re.I)]
 
     for el in pdf_elements:
-        pdf_url = el.get("data-url") or el.get("href", "")
+        pdf_url = _real_link(el.get("data-url")) or _real_link(el.get("href"))
         if pdf_url and not pdf_url.startswith("http"):
             pdf_url = "https://fdpp.marikina.gov.ph/" + pdf_url.lstrip("/")
 
@@ -320,7 +333,7 @@ async def crawl_marikina(limit: Optional[int] = None) -> Tuple[int, int, int]:
         date_match   = re.search(r'(\w+ \d{1,2},\s*\d{4}|\d{4})', title)
         date_enacted = _parse_date(date_match.group(1)) if date_match else None
 
-        source_url = pdf_url or MARIKINA_URL
+        source_url = pdf_url or _item_url(MARIKINA_URL, ordinance_no, title)
 
         try:
             markdown_content: Optional[str] = None
@@ -405,11 +418,13 @@ async def crawl_san_juan(limit: Optional[int] = None) -> Tuple[int, int, int]:
                     f"https://sanjuancity.gov.ph/SP_public/LegitasWebStorage/CityOrdinances/{fname}"
                     if not fname.startswith("http") else fname
                 )
-            elif pdf_link:
+            elif pdf_link and _real_link(pdf_link["href"]):
                 href = pdf_link["href"]
                 source_url = href if href.startswith("http") else "https://sanjuancity.gov.ph" + href
-            else:
+            elif re.search(r'\d', ordinance_no):
                 source_url = f"{SAN_JUAN_BASE}?page={page}&ref={re.sub(r'[^A-Za-z0-9]', '_', ordinance_no)}"
+            else:
+                source_url = _item_url(SAN_JUAN_BASE, ordinance_no, title)
 
             try:
                 record: Dict[str, Any] = {
@@ -500,11 +515,11 @@ async def crawl_gensantos(limit: Optional[int] = None) -> Tuple[int, int, int]:
 
                 # PDF 링크
                 pdf_link = row.find("a", href=True)
-                if pdf_link:
+                if pdf_link and _real_link(pdf_link["href"]):
                     href = pdf_link["href"]
                     source_url = href if href.startswith("http") else GENSANTOS_PDF_BASE + href.lstrip("/")
                 else:
-                    source_url = f"{GENSANTOS_API}?TranType=Ordinance&Year={year}"
+                    source_url = _item_url(f"{GENSANTOS_API}?TranType=Ordinance&Year={year}", ordinance_no, title)
 
                 date_enacted = f"{year}-01-01"
 
@@ -574,11 +589,14 @@ async def crawl_iloilo_province(limit: Optional[int] = None) -> Tuple[int, int, 
 
         # Google Drive 링크 (cells[3])
         pdf_link = cells[3].find("a", href=True) if len(cells) > 3 else row.find("a", href=True)
-        source_url = pdf_link["href"] if pdf_link else ILOILO_URL
+        source_url = _real_link(pdf_link["href"]) if pdf_link else ""
 
-        # 고유 source_url 보장: Google Drive 링크 없으면 ordinance_no 기반 생성
-        if source_url == ILOILO_URL and ordinance_no:
-            source_url = f"{ILOILO_URL}#{re.sub(r'[^A-Za-z0-9]', '_', ordinance_no)}"
+        # 고유 source_url 보장: Google Drive 링크 없으면 ordinance_no(없으면 제목) 기반 생성
+        if not source_url or source_url == ILOILO_URL:
+            if re.search(r'\d', ordinance_no or ""):
+                source_url = f"{ILOILO_URL}#{re.sub(r'[^A-Za-z0-9]', '_', ordinance_no)}"
+            else:
+                source_url = _item_url(ILOILO_URL, ordinance_no, title)
 
         # 연도 추출
         year_match = re.search(r'\b(20\d{2})\b', ordinance_no or "")
@@ -662,7 +680,10 @@ async def crawl_bacolod(limit: Optional[int] = None) -> Tuple[int, int, int]:
                 )
                 if not href or not title or len(title) < 5:
                     continue
-                source_url = href if href.startswith("http") else "https://bacolodcity.gov.ph" + href
+                if not _real_link(href):
+                    source_url = _item_url(url, None, title)
+                else:
+                    source_url = href if href.startswith("http") else "https://bacolodcity.gov.ph" + href
                 ord_match    = re.search(r'(CO-\d+|\d{4}-\d+)', title + " " + href, re.I)
                 ordinance_no = ord_match.group(1) if ord_match else None
                 date_enacted = f"{year}-01-01"
@@ -706,7 +727,10 @@ async def crawl_bacolod(limit: Optional[int] = None) -> Tuple[int, int, int]:
             if len(title) < 3:
                 continue
 
-            source_url = href if href.startswith("http") else "https://bacolodcity.gov.ph" + href
+            if not _real_link(href):
+                source_url = _item_url(url, None, title)
+            else:
+                source_url = href if href.startswith("http") else "https://bacolodcity.gov.ph" + href
 
             ord_match    = re.search(r'(CO-\d+|\d{4}-\d+)', title + " " + href, re.I)
             ordinance_no = ord_match.group(1) if ord_match else None
@@ -802,7 +826,10 @@ async def crawl_muntinlupa(limit: Optional[int] = None) -> Tuple[int, int, int]:
             if not title or len(title) < 5:
                 continue
 
-            source_url = href if href.startswith("http") else "https://muntinlupacity.gov.ph" + href
+            if not _real_link(href):
+                source_url = _item_url(page_url, None, title)
+            else:
+                source_url = href if href.startswith("http") else "https://muntinlupacity.gov.ph" + href
 
             ord_match    = re.search(r'(\d{4}-\d{3,4}|\d{2}-\d{3,4})', title + " " + href)
             ordinance_no = ord_match.group(1) if ord_match else None
@@ -875,7 +902,10 @@ async def crawl_iligan(limit: Optional[int] = None) -> Tuple[int, int, int]:
         if len(title) < 5:
             continue
 
-        source_url = href if href.startswith("http") else "https://www.iligan.gov.ph" + href
+        if not _real_link(href):
+            source_url = _item_url(ILIGAN_URL, None, title)
+        else:
+            source_url = href if href.startswith("http") else "https://www.iligan.gov.ph" + href
 
         ord_match    = re.search(r'(\d{4}-\d+|\d{3,4})', title)
         ordinance_no = ord_match.group(1) if ord_match else None
@@ -974,11 +1004,11 @@ async def crawl_cdo(limit: Optional[int] = None) -> Tuple[int, int, int]:
 
                     # PDF 링크: .pd-button-preview a (직접 PDF URL)
                     pdf_link = item.select_one(".pd-button-preview a, .pd-buttons a")
-                    pdf_href = pdf_link.get("href", "") if pdf_link else ""
+                    pdf_href = _real_link(pdf_link.get("href")) if pdf_link else ""
 
                     # source_url: download= 링크(고유 ID) 우선, 없으면 PDF 링크
                     dl_link = item.select_one("a[href*='download=']")
-                    dl_href = dl_link.get("href", "") if dl_link else ""
+                    dl_href = _real_link(dl_link.get("href")) if dl_link else ""
 
                     href = dl_href or pdf_href
                     if not href:

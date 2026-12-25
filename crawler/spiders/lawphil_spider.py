@@ -119,10 +119,13 @@ def parse_ra_page(html: str, url: str) -> Optional[Tuple[Dict, Optional[str]]]:
         "raw_text":        raw_text[:50000],
         "date_enacted":    date_enacted,
         "language":        "en",
-        "amended_by":      amended_by,
-        "repealed_by":     repealed_by,
         "scraped_at":      datetime.utcnow().isoformat(),
     }
+    # 못 찾은 값은 보내지 않는다 (저장된 값을 null로 덮지 않게). amended_by는 배열 컬럼.
+    if amended_by:
+        data["amended_by"] = [amended_by]
+    if repealed_by:
+        data["repealed_by"] = repealed_by
     return data, doc_url
 
 
