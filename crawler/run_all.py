@@ -34,6 +34,7 @@ from datetime import datetime
 from typing import Optional
 from dotenv import load_dotenv
 from utils.years import recent_years
+from utils.failures import FAILURES
 
 load_dotenv()
 
@@ -211,8 +212,14 @@ async def main():
         else:
             logger.warning("chanrobles_spider.py 미존재 — 2차 구현 후 사용 가능")
 
+    if FAILURES:
+        logger.error(f"=== 실패 {len(FAILURES)}건 ===")
+        for f in FAILURES:
+            logger.error(f"  {f}")
+        return 1
     logger.info("=== 완료 ===")
+    return 0
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    sys.exit(asyncio.run(main()))

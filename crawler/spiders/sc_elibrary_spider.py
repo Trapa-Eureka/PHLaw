@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 
 from utils.http import fetch
 from utils.ingest import upsert_jurisprudence, log_crawl
+from utils.failures import record_failure
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +188,7 @@ async def crawl_sc_elibrary(
             html = await fetch(index_url)
         except Exception as e:
             logger.warning(f"Index fetch failed [{index_url}]: {e}")
+            record_failure("sc_elibrary", f"index {index_url}: {e}")
             months_done += 1
             continue
 

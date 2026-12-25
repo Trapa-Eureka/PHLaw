@@ -71,3 +71,29 @@ except SystemExit:
     assert not calls, calls
 else:
     raise AssertionError("reversed year range must fail")
+
+# 크롤 실패가 기록되면 main()은 0이 아닌 값을 돌려주고, 아니면 0을 돌려준다.
+from utils.failures import FAILURES, record_failure  # noqa: E402
+
+FAILURES.clear()
+sys.argv = ["run_all.py", "--ra-only"]
+assert asyncio.run(run_all.main()) == 0
+
+async def failing(*args, **kwargs):
+    record_failure("lawphil_ra", "index down")
+
+run_all.crawl_ra_list = failing
+FAILURES.clear()
+assert asyncio.run(run_all.main()) == 1, "index failure must give non-zero exit"
+
+# log_crawl("failed")는 DB 기록이 실패해도 FAILURES에 남는다. 성공은 남기지 않는다.
+stub("supabase", create_client=lambda *a, **k: None, Client=object)
+stub("utils.embeddings", embed_single=None)
+stub("parsers.chunker", chunk_law_markdown=None)
+from utils.ingest import log_crawl  # noqa: E402
+
+FAILURES.clear()
+asyncio.run(log_crawl("x", None, "success"))
+assert not FAILURES, FAILURES
+asyncio.run(log_crawl("x", None, "failed", error_message="boom"))
+assert FAILURES == ["x: boom"], FAILURES

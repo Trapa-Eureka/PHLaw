@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 
 from utils.http import fetch
 from utils.ingest import upsert_jurisprudence, log_crawl
+from utils.failures import record_failure
 from utils.years import recent_years
 
 
@@ -157,6 +158,7 @@ async def crawl_jurisprudence(limit_per_month: Optional[int] = None, years: Opti
             html = await fetch(index_url)
         except Exception as e:
             logger.warning(f"Failed to fetch {index_url}: {e}")
+            record_failure("lawphil_jurisprudence", f"index {index_url}: {e}")
             continue
 
         case_urls = parse_month_index(html, index_url)

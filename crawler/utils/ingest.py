@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from supabase import create_client, Client
 from utils.embeddings import embed_single
 from parsers.chunker import chunk_law_markdown
+from utils.failures import record_failure
 
 load_dotenv()
 
@@ -413,6 +414,8 @@ async def log_crawl(
     started_at: Optional[str] = None,
     finished_at: Optional[str] = None,
 ) -> None:
+    if status == "failed":
+        record_failure(source_name, error_message or "failed")
     try:
         supabase = get_supabase()
         supabase.table("crawl_logs").insert({

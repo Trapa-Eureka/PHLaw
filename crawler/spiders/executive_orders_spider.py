@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 from utils.http import fetch
 from utils.ingest import upsert_law, log_crawl
+from utils.failures import record_failure
 from utils.years import recent_years
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ async def crawl_executive_orders(limit: Optional[int] = None, years: Optional[Li
             html = await fetch(index_url)
         except Exception as e:
             logger.error(f"Failed to fetch EO index {year}: {e}")
+            record_failure("lawphil_eo", f"index {year}: {e}")
             continue
 
         links = parse_eo_index(html, year)
