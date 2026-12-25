@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 from parsers.docx_parser import auto_convert
 from utils.http import fetch, download_file
 from utils.ingest import upsert_law, log_crawl
+from utils.years import recent_years
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,11 @@ def parse_ra_index(html: str, years: Optional[List[int]] = None) -> List[Dict]:
                 seen.add(full_url)
                 links.append({"url": full_url, "title": text})
     return links
+
+
+def _ra_number(link: Dict) -> int:
+    m = re.search(r"ra_(\d+)_", link["url"], re.I)
+    return int(m.group(1)) if m else 0
 
 
 def parse_ra_page(html: str, url: str) -> Optional[Tuple[Dict, Optional[str]]]:
@@ -172,7 +178,8 @@ async def crawl_ra_list(limit: Optional[int] = None, years: Optional[List[int]] 
     logger.info(f"Found {len(links)} RA links")
 
     if limit:
-        links = links[:limit]
+        # 목록 순서와 상관없이 번호가 큰(최신) 것부터 남긴다.
+        links = sorted(links, key=_ra_number, reverse=True)[:limit]
 
     for i, link in enumerate(links, 1):
         url = link["url"]
@@ -227,4 +234,4 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     limit = int(sys.argv[1]) if len(sys.argv) > 1 else None
-    asyncio.run(crawl_ra_list(limit=limit, years=[2024, 2025]))
+    asyncio.run(crawl_ra_list(limit=limit, years=recent_years()))
