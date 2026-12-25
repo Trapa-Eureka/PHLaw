@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 
-# 시스템 의존성: tesseract OCR + 폰트 + Playwright 브라우저 필요 라이브러리
+# 시스템 의존성: tesseract OCR + 폰트 + patchright 브라우저 필요 라이브러리
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \
     tesseract-ocr-eng \
@@ -25,8 +25,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Playwright 브라우저 설치
-RUN playwright install chromium --with-deps 2>/dev/null || true
+# patchright 브라우저 설치 (실패하면 빌드를 멈춘다)
+RUN python -m patchright install --with-deps chromium
 
 COPY . .
 

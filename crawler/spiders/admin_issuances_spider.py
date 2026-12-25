@@ -106,6 +106,7 @@ async def crawl_og_administrative_orders(limit: Optional[int] = None) -> Tuple[i
     """Official Gazette에서 Administrative Orders 수집"""
     added = updated = failed = 0
     page = 1
+    seen: set = set()   # 처리한 글 (limit은 변경 여부와 상관없이 이 수로 센다)
 
     while True:
         url = f"{OG_AO_INDEX}page/{page}/" if page > 1 else OG_AO_INDEX
@@ -122,6 +123,7 @@ async def crawl_og_administrative_orders(limit: Optional[int] = None) -> Tuple[i
             # 목록 없음 = 마지막 페이지
             break
 
+        seen_before = len(seen)
         for art in articles:
             a_tag = art.find("a", href=True)
             if not a_tag:
@@ -129,13 +131,19 @@ async def crawl_og_administrative_orders(limit: Optional[int] = None) -> Tuple[i
             post_url = a_tag["href"]
             title    = a_tag.get_text(strip=True)
 
+            if post_url in seen:
+                continue
+            if limit and len(seen) >= limit:
+                return added, updated, failed
+            seen.add(post_url)
+
             # AO 번호 추출
             ao_match = re.search(r"Administrative Order(?:\s+No\.?)?\s*([\d\-]+)", title, re.I)
             ao_no    = f"AO {ao_match.group(1)}" if ao_match else None
 
             # 날짜 추출 (목록 메타)
             date_tag = art.find("time") or art.find(class_=re.compile(r"date|time"))
-            date_str = date_tag.get("datetime") or (date_tag.get_text(strip=True) if date_tag else "")
+            date_str = (date_tag.get("datetime") or date_tag.get_text(strip=True)) if date_tag else ""
             date_issued = _parse_date(date_str) if date_str else None
 
             try:
@@ -178,17 +186,15 @@ async def crawl_og_administrative_orders(limit: Optional[int] = None) -> Tuple[i
                 elif status == "failed":
                     failed += 1
 
-                if limit and (added + updated) >= limit:
-                    return added, updated, failed
-
             except Exception as e:
                 logger.error(f"[OG-AO] {post_url}: {e}")
                 failed += 1
                 continue
 
-        page += 1
-        if limit and (added + updated) >= limit:
+        # 새 글이 없는 페이지면 끝 (마지막 다음 페이지가 같은 글을 되풀이해도 멈춘다)
+        if len(seen) == seen_before or (limit and len(seen) >= limit):
             break
+        page += 1
 
     return added, updated, failed
 
@@ -235,26 +241,11 @@ _BIR_KNOWN_CODES: Dict[Tuple[str, int], str] = {
     ("RMC", 2025): "3683",
 }
 
-# 연도별 페이지 URL (코드 동적 발견용)
-BIR_YEAR_PAGES: Dict[str, Dict[int, str]] = {
-    "RR": {
-        2020: "https://www.bir.gov.ph/2020-Revenue-Regulations",
-        2021: "https://www.bir.gov.ph/2021-Revenue-Regulations",
-        2022: "https://www.bir.gov.ph/2022-Revenue-Regulations",
-        2023: "https://www.bir.gov.ph/2023-Revenue-Regulations",
-        2024: "https://www.bir.gov.ph/2024-Revenue-Regulations",
-        2025: "https://www.bir.gov.ph/2025-Revenue-Regulations",
-        2026: "https://www.bir.gov.ph/2026-Revenue-Regulations",
-    },
-    "RMC": {
-        2020: "https://www.bir.gov.ph/2020-Revenue-Memorandum-Circulars",
-        2021: "https://www.bir.gov.ph/2021-Revenue-Memorandum-Circulars",
-        2022: "https://www.bir.gov.ph/2022-Revenue-Memorandum-Circulars",
-        2023: "https://www.bir.gov.ph/2023-Revenue-Memorandum-Circulars",
-        2024: "https://www.bir.gov.ph/2024-Revenue-Memorandum-Circulars",
-        2025: "https://www.bir.gov.ph/2025-Revenue-Memorandum-Circulars",
-        2026: "https://www.bir.gov.ph/2026-Revenue-Memorandum-Circulars",
-    },
+# 연도별 페이지 URL (코드 동적 발견용). 새해에도 목록을 고치지 않도록 연도로 만든다.
+BIR_FIRST_YEAR = 2020
+BIR_PAGE_SLUGS: Dict[str, str] = {
+    "RR":  "Revenue-Regulations",
+    "RMC": "Revenue-Memorandum-Circulars",
 }
 
 BIR_ISSUANCE_META: Dict[str, Dict[str, str]] = {
@@ -397,11 +388,12 @@ async def crawl_bir(limit: Optional[int] = None, years: Optional[List[int]] = No
     now = datetime.utcnow().year
     target_years: List[int] = years or [now - 1, now]
 
-    for prefix, year_pages in BIR_YEAR_PAGES.items():
+    for prefix, slug in BIR_PAGE_SLUGS.items():
         meta = BIR_ISSUANCE_META[prefix]
-        for year, page_url in year_pages.items():
-            if year not in target_years:
+        for year in sorted(target_years):
+            if year < BIR_FIRST_YEAR:
                 continue
+            page_url = f"https://www.bir.gov.ph/{year}-{slug}"
 
             # 알려진 코드 → 없으면 동적 발견
             code = _BIR_KNOWN_CODES.get((prefix, year))
@@ -434,6 +426,7 @@ async def crawl_dole(limit: Optional[int] = None) -> Tuple[int, int, int]:
     """DOLE 행정규칙 수집 (Department Orders)"""
     added = updated = failed = 0
     page = 1
+    seen: set = set()   # 처리한 글 (limit은 변경 여부와 상관없이 이 수로 센다)
 
     while True:
         url = f"{DOLE_INDEX}page/{page}/" if page > 1 else DOLE_INDEX
@@ -449,6 +442,7 @@ async def crawl_dole(limit: Optional[int] = None) -> Tuple[int, int, int]:
         if not posts:
             break
 
+        seen_before = len(seen)
         for post in posts:
             a_tag = post.find("a", href=True) if post.name != "a" else post
             if not a_tag:
@@ -458,6 +452,12 @@ async def crawl_dole(limit: Optional[int] = None) -> Tuple[int, int, int]:
 
             if not title or not post_url.startswith("http"):
                 continue
+
+            if post_url in seen:
+                continue
+            if limit and len(seen) >= limit:
+                return added, updated, failed
+            seen.add(post_url)
 
             # DO 번호 추출
             do_match = re.search(r"(?:Department Order|D\.?O\.?)\s*(?:No\.?)?\s*([\d\-]+)", title, re.I)
@@ -502,17 +502,14 @@ async def crawl_dole(limit: Optional[int] = None) -> Tuple[int, int, int]:
                 elif status == "failed":
                     failed += 1
 
-                if limit and (added + updated) >= limit:
-                    return added, updated, failed
-
             except Exception as e:
                 logger.error(f"[DOLE] {post_url}: {e}")
                 failed += 1
                 continue
 
-        page += 1
-        if limit and (added + updated) >= limit:
+        if len(seen) == seen_before or (limit and len(seen) >= limit):
             break
+        page += 1
 
     return added, updated, failed
 

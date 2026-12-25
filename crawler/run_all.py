@@ -2,12 +2,12 @@
 PHLaw 전체 크롤러 실행 스크립트
 
 사용법:
-  python run_all.py              # 2024/2025 전체 수집 (최초 1회)
+  python run_all.py              # 작년+올해 전체 수집
   python run_all.py --update     # 최신 항목만 빠르게 확인 (일상 업데이트용)
   python run_all.py --test       # 카테고리별 5건씩 동작 확인
-  python run_all.py --ra-only    # Republic Acts만 (LawPhil) — 기본 2024~2025
+  python run_all.py --ra-only    # Republic Acts만 (LawPhil) — 기본 작년~올해
   python run_all.py --ra-only --year-from=2006 --year-to=2023  # RA 역사 수집
-  python run_all.py --eo-only    # Executive Orders만 (LawPhil) — 기본 2024~2025
+  python run_all.py --eo-only    # Executive Orders만 (LawPhil) — 기본 작년~올해
   python run_all.py --eo-only --year-from=2006 --year-to=2023  # EO 역사 수집
   python run_all.py --juris-only # 판례만 (SC E-Library — 기본 소스)
   python run_all.py --juris-lawphil # 판례만 (LawPhil — 레거시)
@@ -33,6 +33,7 @@ import sys
 from datetime import datetime
 from typing import Optional
 from dotenv import load_dotenv
+from utils.years import recent_years
 
 load_dotenv()
 
@@ -62,20 +63,12 @@ try:
 except ImportError:
     _CHANROBLES_AVAILABLE = False
 
-YEARS = [2024, 2025]
-
 # --update 모드에서 각 카테고리별 최대 수집 건수
 UPDATE_LIMIT_RA    = 100
 UPDATE_LIMIT_EO    = 30
 UPDATE_LIMIT_JURIS = 10   # SC E-Library: 월별 최신 10건
 UPDATE_LIMIT_ADMIN = 20
 UPDATE_LIMIT_LGU   = 20
-
-
-def _current_years_for_update() -> list:
-    """업데이트 모드에서 확인할 연도: 현재연도 + 작년"""
-    now = datetime.utcnow()
-    return list({now.year, now.year - 1} & {2024, 2025})
 
 
 def _update_years_for_juris() -> list:
@@ -113,6 +106,10 @@ async def main():
         elif arg.startswith("--year-to="):
             year_to = int(arg.split("=")[1])
 
+    # 거꾸로 된 범위는 빈 목록이 되고, RA는 빈 목록을 "전체 연도"로 해석한다.
+    if year_from and year_to and year_from > year_to:
+        sys.exit(f"--year-from={year_from} is later than --year-to={year_to}")
+
     # 특정 카테고리 플래그가 없으면 전체 실행
     run_all_cats = not any([
         run_ra, run_eo, run_juris, run_juris_lawphil,
@@ -125,8 +122,8 @@ async def main():
         limit_juris  = 3
         limit_admin  = 3
         limit_lgu    = 3
-        years        = YEARS
-        juris_years  = YEARS
+        years        = recent_years()
+        juris_years  = years
     elif update_mode:
         mode_label   = "UPDATE (최신 항목만)"
         limit_ra     = UPDATE_LIMIT_RA
@@ -134,13 +131,13 @@ async def main():
         limit_juris  = UPDATE_LIMIT_JURIS
         limit_admin  = UPDATE_LIMIT_ADMIN
         limit_lgu    = UPDATE_LIMIT_LGU
-        years        = _current_years_for_update()
+        years        = recent_years()
         juris_years  = _update_years_for_juris()
     else:
         mode_label   = "FULL CRAWL"
         limit_ra     = limit_eo = limit_juris = limit_admin = limit_lgu = None
-        years        = YEARS
-        juris_years  = YEARS
+        years        = recent_years()
+        juris_years  = years
 
     logger.info(f"=== {mode_label} | years={years} ===")
 
